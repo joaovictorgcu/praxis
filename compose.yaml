@@ -38,11 +38,43 @@ services:
       PRAXIS_DADOS_EXEMPLO: "true"
       PRAXIS_EXIGIR_TROCA: "false"
       PRAXIS_JOBS_ENABLED: "false"
+      # Ambiente local em http: sem isto o cookie de sessao sai "Secure" e
+      # clientes HTTP (script de concorrencia) ou acesso pelo IP nao o devolvem.
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
     depends_on:
       postgres:
         condition: service_healthy
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  # Segunda instancia da aplicacao, outra JVM e outro container, mesmo banco.
+  # Serve para demonstrar atualizacao simultanea entre instancias
+  # (scripts/concorrencia-duas-instancias.ps1). Nao refaz a carga inicial:
+  # usuarios e dados de exemplo ja vem do "app".
+  app2:
+    build: .
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      PRAXIS_DB_URL: jdbc:postgresql://postgres:5432/praxis
+      PRAXIS_DB_USER: praxis
+      PRAXIS_DB_PASSWORD: praxis-local-only
+      PRAXIS_DADOS_EXEMPLO: "false"
+      PRAXIS_ESCRITORIOS_INICIAIS: "false"
+      PRAXIS_USUARIOS_INICIAIS: "false"
+      PRAXIS_ADVOGADOS_INICIAIS: "false"
+      PRAXIS_FERIADOS_INICIAIS: "false"
+      PRAXIS_MODELOS_INICIAIS: "false"
+      PRAXIS_EXIGIR_TROCA: "false"
+      PRAXIS_JOBS_ENABLED: "false"
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      app:
+        condition: service_started
+    ports:
+      - "8081:8080"
     restart: unless-stopped
 
   worker:

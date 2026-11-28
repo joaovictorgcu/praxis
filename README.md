@@ -86,13 +86,15 @@ Docker Desktop ou Docker Engine com Compose:
 docker compose up --build
 ```
 
-Abra `http://localhost:8080/painel` e `http://localhost:15672` (RabbitMQ:
-`praxis` / `praxis-local-only`). O worker reinicia com `unless-stopped`.
+Abra `http://localhost:8080/painel` (login `admin@admin` / `praxis123`), a
+segunda instância em `http://localhost:8081/painel` e o RabbitMQ em
+`http://localhost:15672` (`praxis` / `praxis-local-only`). O worker reinicia
+com `unless-stopped`.
 
 Os testes que acompanham a implementação são:
 
 ```powershell
-.\mvnw.cmd "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,AgendaConsistenciaDistribuidaTest" test
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,AgendaConsistenciaDistribuidaTest" test
 ```
 
 ### Notificações confiáveis
@@ -147,9 +149,24 @@ porque duas reservas sobrepostas na mesma sala não podem coexistir. A operaçã
 `agenda_lock` antes do `check-then-act`; o `garantirSemConflito` continua sendo
 a regra do domínio e o commit torna a reserva visível atomicamente.
 
-O teste `AgendaConsistenciaDistribuidaTest` lançou 16 gravações simultâneas
-para uma mesma sala e horário. O resultado esperado e reproduzido pelo teste é
-1 audiência aceita e 15 conflitos rejeitados.
+A prova principal usa **duas instâncias da aplicação**: os serviços `app`
+(porta 8080) e `app2` (porta 8081) do compose, em containers e JVMs separados
+e com o mesmo PostgreSQL. Com o ambiente de pé:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\concorrencia-duas-instancias.ps1
+```
+
+O script dispara 20 reservas ao mesmo tempo, alternando entre as duas
+instâncias, para a mesma sala e o mesmo horário. Resultado esperado: 1 aceita
+(201), 19 conflitos (409), e as duas instâncias listam a mesma reserva.
+Como são JVMs diferentes, a coordenação só pode vir do banco.
+
+O teste automatizado `AgendaConsistenciaDistribuidaTest` cobre o mesmo cenário
+dentro de uma JVM: 16 threads, 1 aceita e 15 rejeitadas.
+
+O roteiro completo da apresentação, com a queda do worker e do broker, está em
+[docs/roteiro-demonstracao.md](docs/roteiro-demonstracao.md).
 
 ### Paralelismo e benchmark
 
@@ -158,29 +175,31 @@ O trecho paralelo avalia lotes independentes de prazos em
 O executor usa 4 threads; abaixo de 256 prazos ou com o mesmo agregado repetido,
 o motor mantém o caminho sequencial para evitar overhead e mutação concorrente.
 
-Metodologia registrada em `BenchmarkPrazosTest`:
+O benchmark precisa rodar com o JaCoCo desligado. Com o agente de cobertura
+ativo, as threads disputam os mesmos contadores e a versão paralela parece
+mais lenta que a sequencial.
 
-- 5.000 prazos de entrada;
-- 100 prazos próximos do alerta e 4.900 distantes;
-- calendário em memória, sem I/O de banco/broker;
-- 2 rodadas de aquecimento e 5 repetições medidas;
-- mediana das 5 repetições;
-- Java 21.0.7, máquina deste desenvolvimento, 4 processadores disponíveis;
-- compara o mesmo lote criado antes de cada rodada.
+```powershell
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=BenchmarkPrazosTest" test
+```
 
-Resultado registrado pela última execução localizada:
+Metodologia: 20.000 prazos (100 próximos do alerta), 5 aquecimentos, mediana de
+9 repetições e conferência de que as duas versões geram os mesmos alertas. Mede
+só o cálculo de domínio, sem banco nem broker, com limiar 1 para forçar o
+caminho paralelo.
 
-| Versão | Mediana |
-|---|---:|
-| Sequencial | 952.130 ms |
-| Paralelo, 4 threads | 494.997 ms |
-| Speedup | 1,92x |
+Ambiente: Intel Core i5-1335U (10 núcleos, 12 threads), 7,7 GB de RAM,
+Windows 11 Home 10.0.26200, Java 24.0.2 HotSpot, fora de container.
 
-O gargalo desta execução é o custo de CPU na contagem de prazos
-(`diasRestantes`/calendário), não o broker. Com lotes pequenos o ganho não
-compensa o overhead de threads; por isso existe o limiar de 256 prazos. O
-resultado é um benchmark local pontual e deve ser repetido em ambiente final
-para a apresentação.
+| Execução | Sequencial (mediana) | Paralela, 4 threads (mediana) | Speedup |
+|---|---:|---:|---:|
+| 1 | 253,2 ms | 124,2 ms | 2,04x |
+| 2 | 299,2 ms | 136,7 ms | 2,19x |
+| 3 | 272,4 ms | 138,7 ms | 1,96x |
+
+O gargalo é a CPU na contagem de prazos (`diasRestantes` e o calendário), não o
+broker. Com lotes pequenos o ganho não compensa o custo das threads, por isso o
+motor só paraleliza a partir de 256 prazos.
 
 Detalhes completos em [Entrega 2](docs/entrega2-distribuida.md).
 

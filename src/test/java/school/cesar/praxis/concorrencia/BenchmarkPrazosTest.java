@@ -13,12 +13,24 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * Benchmark sequencial x paralelo do motor de prazos.
+ *
+ * <p>Rode SEM o JaCoCo: o agente de cobertura grava contadores compartilhados
+ * por todas as threads e faz a versao paralela parecer mais lenta.
+ * <pre>
+ * .\mvnw.cmd "-Djacoco.skip=true" "-Dtest=BenchmarkPrazosTest" test
+ * </pre>
+ * Tamanho e repeticoes ajustaveis: -Dbenchmark.prazos, -Dbenchmark.aquecimento,
+ * -Dbenchmark.repeticoes, -Dbenchmark.threads.
+ */
 class BenchmarkPrazosTest {
 
-    private static final int QUANTIDADE_PRAZOS = 5_000;
+    private static final int QUANTIDADE_PRAZOS = Integer.getInteger("benchmark.prazos", 20_000);
     private static final int PRAZOS_PROXIMOS = 100;
-    private static final int AVALIACOES_POR_RODADA = 5;
-    private static final int AQUECIMENTO = 2;
+    private static final int AVALIACOES_POR_RODADA = Integer.getInteger("benchmark.repeticoes", 9);
+    private static final int AQUECIMENTO = Integer.getInteger("benchmark.aquecimento", 5);
+    private static final int THREADS = Integer.getInteger("benchmark.threads", 4);
     private static final LocalDate HOJE = LocalDate.of(2026, 1, 5);
 
     @Test
@@ -29,7 +41,7 @@ class BenchmarkPrazosTest {
         NumeroCnj processo = NumeroCnj.de("0001234-56.2026.8.17.0001");
         MotorDePrazos sequencial = new MotorDePrazos(
                 List.of(diasUteis), PoliticaDeAlerta.padrao());
-        int paralelismo = 4;
+        int paralelismo = THREADS;
         var executor = Executors.newFixedThreadPool(paralelismo);
         MotorDePrazos paralelo = new MotorDePrazos(
                 List.of(diasUteis), PoliticaDeAlerta.padrao(), executor, paralelismo, 1);
@@ -61,13 +73,25 @@ class BenchmarkPrazosTest {
             long medianaSequencial = mediana(temposSequenciais);
             long medianaParalela = mediana(temposParalelos);
             double ganho = (double) medianaSequencial / medianaParalela;
-            System.out.printf(
-                    "BENCHMARK prazos: total=%d, proximos=%d, repeticoes=%d, processadores=%d, "
+            System.out.printf(java.util.Locale.ROOT,
+                    "BENCHMARK ambiente: java=%s (%s), so=%s %s %s, processadores=%d, heap_max_mb=%d, jacoco=%s%n",
+                    System.getProperty("java.version"),
+                    System.getProperty("java.vm.name"),
+                    System.getProperty("os.name"),
+                    System.getProperty("os.version"),
+                    System.getProperty("os.arch"),
+                    Runtime.getRuntime().availableProcessors(),
+                    Runtime.getRuntime().maxMemory() / (1024 * 1024),
+                    java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments()
+                            .stream().anyMatch(arg -> arg.contains("jacoco")) ? "ATIVO (resultado invalido)" : "desligado");
+            System.out.printf(java.util.Locale.ROOT,
+                    "BENCHMARK prazos: total=%d, proximos=%d, aquecimento=%d, repeticoes=%d, threads=%d, "
                             + "sequencial_mediana_ms=%.3f, paralelo_mediana_ms=%.3f, speedup=%.2fx%n",
                     QUANTIDADE_PRAZOS,
                     PRAZOS_PROXIMOS,
+                    AQUECIMENTO,
                     AVALIACOES_POR_RODADA,
-                    Runtime.getRuntime().availableProcessors(),
+                    paralelismo,
                     medianaSequencial / 1_000_000.0,
                     medianaParalela / 1_000_000.0,
                     ganho);
