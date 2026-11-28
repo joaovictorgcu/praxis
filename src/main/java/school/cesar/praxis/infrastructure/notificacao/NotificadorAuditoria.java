@@ -5,6 +5,7 @@ import school.cesar.praxis.domain.notificacao.Notificador;
 import school.cesar.praxis.domain.notificacao.NotificadorDecorator;
 import school.cesar.praxis.infrastructure.persistence.entity.NotificacaoEntity;
 import school.cesar.praxis.infrastructure.persistence.repository.NotificacaoJpaRepository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -23,6 +24,7 @@ public class NotificadorAuditoria extends NotificadorDecorator {
     }
 
     @Override
+    @Transactional
     public void enviar(Notificacao notificacao) {
         super.enviar(notificacao);
 

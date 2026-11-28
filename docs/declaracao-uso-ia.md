@@ -395,3 +395,31 @@ Durante a implementação, também utilizei a IA para tirar dúvidas relacionada
 Também utilizei a IA para auxiliar na documentação das funcionalidades, principalmente no preenchimento dos campos de título, descrição, entidades envolvidas, regras de negócio, consultas ao banco de dados e classificação da complexidade. A IA também foi utilizada para revisar a documentação e verificar se as regras estavam coerentes com o funcionamento proposto para o sistema.
 
 A utilização da IA serviu, portanto, como uma ferramenta de apoio e consulta durante o desenvolvimento, principalmente para esclarecer dúvidas, discutir soluções, estruturar regras de negócio, compreender TDD e BDD e auxiliar na documentação das funcionalidades. A implementação das funcionalidades, as adaptações necessárias ao projeto, as decisões tomadas durante o desenvolvimento e os testes foram realizados por mim.
+## Entrega 2
+
+### Prompts relevantes
+
+1. Diagnosticar a lacuna entre o protótipo single-node e os seis critérios da
+   Entrega 2.
+2. Selecionar RabbitMQ, PostgreSQL e uma separação entre app e worker.
+3. Implementar outbox, publisher confirm, fila durável, DLX e idempotência.
+4. Acrescentar bloqueio pessimista distribuído à criação de audiência.
+5. Introduzir paralelismo real na varredura de prazos e benchmark reproduzível.
+
+### Sugestões aceitas
+
+- manter um único artefato Spring Boot e separar app/worker por perfil;
+- usar outbox em vez de publicar diretamente dentro da transação;
+- usar lock de linha/tabela PostgreSQL em vez de locks locais da JVM;
+- paralelizar lotes independentes de prazos com threshold;
+- registrar apenas medianas de execuções reais.
+
+### Sugestões rejeitadas
+
+- transformar todo o sistema em microsserviços: a separação não traz ganho para
+  o escopo atual;
+- Kafka: RabbitMQ é suficiente para o fluxo de notificações desta entrega;
+- eventual consistency para audiência: forte é necessária;
+- benchmark com temporização fabricada: todos os números foram produzidos por
+  testes executados;
+- um lock em memória: não coordena duas instâncias/JVMs.

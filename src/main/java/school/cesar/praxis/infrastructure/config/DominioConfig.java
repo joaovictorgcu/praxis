@@ -19,9 +19,13 @@ import school.cesar.praxis.infrastructure.notificacao.NotificadorAuditoria;
 import school.cesar.praxis.infrastructure.notificacao.NotificadorEmail;
 import school.cesar.praxis.infrastructure.notificacao.NotificadorPainel;
 import school.cesar.praxis.infrastructure.persistence.repository.NotificacaoJpaRepository;
+import school.cesar.praxis.infrastructure.persistence.repository.NotificacaoOutboxJpaRepository;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Composicao do dominio. As classes de dominio nao tem anotacao de framework:
@@ -76,8 +80,9 @@ public class DominioConfig {
     }
 
     @Bean
-    public NotificadorEmail notificadorEmail(NotificadorPainel painel) {
-        return new NotificadorEmail(painel);
+    public NotificadorEmail notificadorEmail(NotificadorPainel painel,
+                                              NotificacaoOutboxJpaRepository outbox) {
+        return new NotificadorEmail(painel, outbox);
     }
 
     @Bean
@@ -90,12 +95,26 @@ public class DominioConfig {
         return new AdvogadoResponsavel(notificador);
     }
 
+    @Bean(destroyMethod = "shutdown")
+    public ExecutorService executorAvaliacaoPrazos(
+            @Value("${praxis.prazos.parallelism:4}") int parallelism) {
+        if (parallelism < 1) {
+            throw new IllegalArgumentException("praxis.prazos.parallelism deve ser positivo");
+        }
+        AtomicInteger numero = new AtomicInteger();
+        return Executors.newFixedThreadPool(parallelism,
+                tarefa -> new Thread(tarefa, "praxis-prazo-" + numero.incrementAndGet()));
+    }
+
     /** Motor de prazos com as duas estrategias e o observador ja assinado. */
     @Bean
     public MotorDePrazos motorDePrazos(List<ContagemPrazoStrategy> estrategias,
                                        PoliticaDeAlerta politica,
-                                       ObservadorProcesso observador) {
-        MotorDePrazos motor = new MotorDePrazos(estrategias, politica);
+                                       ObservadorProcesso observador,
+                                       ExecutorService executor,
+                                       @Value("${praxis.prazos.parallelism:4}") int parallelism,
+                                       @Value("${praxis.prazos.parallel-threshold:256}") int threshold) {
+        MotorDePrazos motor = new MotorDePrazos(estrategias, politica, executor, parallelism, threshold);
         motor.assinar(observador);
         return motor;
     }

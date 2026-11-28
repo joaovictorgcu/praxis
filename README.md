@@ -60,6 +60,130 @@ No PowerShell as aspas são obrigatórias. O mesmo `-Dspring-boot.run.arguments=
 
 Para rodar os testes: `./mvnw test` (ou `.\mvnw.cmd test`), detalhes em [Testes](#testes).
 
+## Entrega 2 - execução distribuída
+
+A implementação distribuída usa containers separados para a interface, banco,
+broker e processamento assíncrono:
+
+```text
+Navegador -> app:8080 -> PostgreSQL
+                    \-> outbox no PostgreSQL -> worker -> RabbitMQ -> consumidor
+PostgreSQL e RabbitMQ têm volumes/estado durável; o worker pode reiniciar.
+```
+
+- **app**: Spring Boot, HTTP e persistência.
+- **worker**: o mesmo artefato com `SPRING_PROFILES_ACTIVE=prod,worker`, sem
+  servidor HTTP. Publica o outbox no RabbitMQ e entrega notificações.
+- **postgres**: fonte forte de consistência das entidades e das tabelas de
+  outbox/entrega.
+- **rabbitmq**: desacoplamento, fila durável e dead-letter queue.
+
+### Rodar
+
+Docker Desktop ou Docker Engine com Compose:
+
+```powershell
+docker compose up --build
+```
+
+Abra `http://localhost:8080/painel` e `http://localhost:15672` (RabbitMQ:
+`praxis` / `praxis-local-only`). O worker reinicia com `unless-stopped`.
+
+Os testes que acompanham a implementação são:
+
+```powershell
+.\mvnw.cmd "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,AgendaConsistenciaDistribuidaTest" test
+```
+
+### Notificações confiáveis
+
+Ao gerar um alerta, o sistema grava a trilha de auditoria e uma linha na tabela
+`notificacao_outbox` na mesma transação PostgreSQL. O publicador confirma o
+envio com publisher confirm, publica com entrega persistente e só então marca
+`publicado_em`. Mensagem sem confirmação ou rota continua no outbox e é
+tentada novamente.
+
+A fila `praxis.notifications.email` é durável e tem DLX
+`praxis.notifications.dead`. O consumidor grava a entrega por `evento_id`;
+redelivery com a mesma chave não cria entrega duplicada. Falhas do consumidor
+são reprocessadas pelo retry do Spring AMQP e, depois do limite, vão para a
+dead-letter queue.
+
+### Demonstração de falha
+
+1. Suba o ambiente e gere um alerta no fluxo do motor de prazos.
+2. Confirme as linhas pendentes com a tabela `notificacao_outbox`.
+3. Derrube só o worker:
+
+```powershell
+docker compose stop worker
+```
+
+4. Gere ou aguarde novos alertas. O app continua funcionando; os eventos
+   permanecem no outbox do PostgreSQL.
+5. Reinicie:
+
+```powershell
+docker compose start worker
+docker compose logs --since=30s worker
+```
+
+O log deve mostrar a publicação pendente e a entrega. As linhas em
+`notificacao_entrega` garantem que um redelivery não duplica a entrega.
+
+Para derrubar o broker em vez do worker:
+
+```powershell
+docker compose stop rabbitmq
+docker compose start rabbitmq
+docker compose logs --since=30s worker
+```
+
+### Consistência da agenda
+
+Foram escolhidas consistência forte e transações PostgreSQL para audiências,
+porque duas reservas sobrepostas na mesma sala não podem coexistir. A operação
+`criar/editar/excluir/reativar` adquire o lock pessimista da linha global
+`agenda_lock` antes do `check-then-act`; o `garantirSemConflito` continua sendo
+a regra do domínio e o commit torna a reserva visível atomicamente.
+
+O teste `AgendaConsistenciaDistribuidaTest` lançou 16 gravações simultâneas
+para uma mesma sala e horário. O resultado esperado e reproduzido pelo teste é
+1 audiência aceita e 15 conflitos rejeitados.
+
+### Paralelismo e benchmark
+
+O trecho paralelo avalia lotes independentes de prazos em
+[MotorDePrazos.java](src/main/java/school/cesar/praxis/domain/prazo/MotorDePrazos.java).
+O executor usa 4 threads; abaixo de 256 prazos ou com o mesmo agregado repetido,
+o motor mantém o caminho sequencial para evitar overhead e mutação concorrente.
+
+Metodologia registrada em `BenchmarkPrazosTest`:
+
+- 5.000 prazos de entrada;
+- 100 prazos próximos do alerta e 4.900 distantes;
+- calendário em memória, sem I/O de banco/broker;
+- 2 rodadas de aquecimento e 5 repetições medidas;
+- mediana das 5 repetições;
+- Java 21.0.7, máquina deste desenvolvimento, 4 processadores disponíveis;
+- compara o mesmo lote criado antes de cada rodada.
+
+Resultado registrado pela última execução localizada:
+
+| Versão | Mediana |
+|---|---:|
+| Sequencial | 952.130 ms |
+| Paralelo, 4 threads | 494.997 ms |
+| Speedup | 1,92x |
+
+O gargalo desta execução é o custo de CPU na contagem de prazos
+(`diasRestantes`/calendário), não o broker. Com lotes pequenos o ganho não
+compensa o overhead de threads; por isso existe o limiar de 256 prazos. O
+resultado é um benchmark local pontual e deve ser repetido em ambiente final
+para a apresentação.
+
+Detalhes completos em [Entrega 2](docs/entrega2-distribuida.md).
+
 ## As telas
 
 | | |

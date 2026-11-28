@@ -7,6 +7,7 @@ import school.cesar.praxis.application.port.out.ExecucaoVarreduraRepositorio;
 import school.cesar.praxis.application.port.out.HistoricoDePrazoRepositorio;
 import school.cesar.praxis.application.port.out.PrazoRepositorio;
 import school.cesar.praxis.domain.compartilhado.Relogio;
+import school.cesar.praxis.domain.feriado.FonteDeFeriados;
 import school.cesar.praxis.domain.prazo.AlertaPrazo;
 import school.cesar.praxis.domain.prazo.EventoPrazo;
 import school.cesar.praxis.domain.prazo.ExecucaoVarredura;
@@ -45,17 +46,20 @@ public class VarrerPrazosService implements PrazosUseCases.VarrerPrazos, PrazosU
     private final ExecucaoVarreduraRepositorio execucoes;
     private final MotorDePrazos motor;
     private final Relogio relogio;
+    private final FonteDeFeriados feriados;
 
     public VarrerPrazosService(PrazoRepositorio prazos,
                                HistoricoDePrazoRepositorio historico,
                                ExecucaoVarreduraRepositorio execucoes,
                                MotorDePrazos motor,
-                               Relogio relogio) {
+                               Relogio relogio,
+                               FonteDeFeriados feriados) {
         this.prazos = prazos;
         this.historico = historico;
         this.execucoes = execucoes;
         this.motor = motor;
         this.relogio = relogio;
+        this.feriados = feriados;
     }
 
     @Override
@@ -66,6 +70,7 @@ public class VarrerPrazosService implements PrazosUseCases.VarrerPrazos, PrazosU
         }
         LocalDateTime inicio = relogio.agora();
         List<Prazo> emAberto = prazos.emAberto();
+        feriados.vigentes();
         List<AlertaPrazo> alertas = motor.avaliarTodos(emAberto, comando.dataReferencia());
 
         // O motor marcou os niveis alertados nos agregados; persistimos so os que

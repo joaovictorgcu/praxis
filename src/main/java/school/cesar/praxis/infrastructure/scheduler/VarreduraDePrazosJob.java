@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import school.cesar.praxis.application.port.in.PrazosUseCases;
 import school.cesar.praxis.domain.prazo.AlertaPrazo;
 
@@ -15,6 +16,7 @@ import java.util.List;
  * depende de quem o aciona.
  */
 @Component
+@ConditionalOnProperty(name = "praxis.jobs.enabled", havingValue = "true", matchIfMissing = true)
 public class VarreduraDePrazosJob {
 
     private static final Logger log = LoggerFactory.getLogger(VarreduraDePrazosJob.class);

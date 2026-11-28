@@ -5,6 +5,7 @@ import org.springframework.transaction.annotation.Transactional;
 import school.cesar.praxis.application.dto.AudienciaResponse;
 import school.cesar.praxis.application.dto.CriarAudienciaRequest;
 import school.cesar.praxis.application.port.in.AgendaDeAudienciasUseCase;
+import school.cesar.praxis.application.port.out.AgendaLockRepositorio;
 import school.cesar.praxis.application.port.out.AudienciaRepositorio;
 import school.cesar.praxis.domain.agenda.AgendaDeAudiencias;
 import school.cesar.praxis.domain.agenda.Audiencia;
@@ -18,13 +19,17 @@ import java.util.List;
 public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     private final AudienciaRepositorio audiencias;
+    private final AgendaLockRepositorio bloqueiosAgenda;
 
-    public AgendaDeAudienciasAppService(AudienciaRepositorio audiencias) {
+    public AgendaDeAudienciasAppService(AudienciaRepositorio audiencias,
+                                        AgendaLockRepositorio bloqueiosAgenda) {
         this.audiencias = audiencias;
+        this.bloqueiosAgenda = bloqueiosAgenda;
     }
 
     @Override
     public AudienciaResponse criarAudiencia(CriarAudienciaRequest request) {
+        bloquearAgenda();
         garantirHorarioValido(request.getDataHoraInicio(), request.getDataHoraFim());
         Audiencia nova = new Audiencia(
                 request.getNumeroProcesso(),
@@ -81,6 +86,7 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     @Override
     public AudienciaResponse editarAudiencia(Long id, CriarAudienciaRequest request) {
+        bloquearAgenda();
         Audiencia audiencia = audiencias.porId(id)
                 .orElseThrow(() -> new IllegalArgumentException("Audiência não encontrada com ID: " + id));
 
@@ -102,6 +108,7 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     @Override
     public void deletarAudiencia(Long id) {
+        bloquearAgenda();
         Audiencia audiencia = audiencias.porId(id)
                 .orElseThrow(() -> new IllegalArgumentException("Audiência não encontrada com ID: " + id));
         audiencia.desativar();
@@ -110,6 +117,7 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     @Override
     public void reativarAudiencia(Long id) {
+        bloquearAgenda();
         Audiencia audiencia = audiencias.porId(id)
                 .orElseThrow(() -> new IllegalArgumentException("Audiência não encontrada com ID: " + id));
         if (audiencia.isAtiva()) {
@@ -153,6 +161,10 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
             throw new HorarioInvalidoException(
                     "A hora final da audiência deve ser posterior à hora inicial");
         }
+    }
+
+    private void bloquearAgenda() {
+        bloqueiosAgenda.bloquearAgenda();
     }
 
     private AudienciaResponse converterParaResponse(Audiencia audiencia) {

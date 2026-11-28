@@ -5,43 +5,33 @@ import org.slf4j.LoggerFactory;
 import school.cesar.praxis.domain.notificacao.Notificacao;
 import school.cesar.praxis.domain.notificacao.Notificador;
 import school.cesar.praxis.domain.notificacao.NotificadorDecorator;
-
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.List;
+import school.cesar.praxis.infrastructure.persistence.entity.NotificacaoOutboxEntity;
+import school.cesar.praxis.infrastructure.persistence.repository.NotificacaoOutboxJpaRepository;
 
 /**
- * Decorator concreto: acrescenta o canal e-mail. No MVP o envio e registrado em
- * log e mantido em memoria para inspecao; trocar por JavaMailSender nao muda o
- * dominio nem os demais decorators.
+ * Decorator concreto: mantem o aviso no painel e grava o envio de e-mail no
+ * outbox, na mesma transacao de negocio. Um worker publica a linha no broker.
  */
 public class NotificadorEmail extends NotificadorDecorator {
 
     private static final Logger log = LoggerFactory.getLogger(NotificadorEmail.class);
 
-    static final int LIMITE = 200;
+    private final NotificacaoOutboxJpaRepository outbox;
 
-    private final Deque<String> enviados = new ArrayDeque<>();
-
-    public NotificadorEmail(Notificador delegado) {
+    public NotificadorEmail(Notificador delegado, NotificacaoOutboxJpaRepository outbox) {
         super(delegado);
+        this.outbox = outbox;
     }
 
     @Override
     public void enviar(Notificacao notificacao) {
         super.enviar(notificacao);
-        log.info("[e-mail] para={} assunto={}", notificacao.destinatario(), notificacao.assunto());
-        synchronized (enviados) {
-            if (enviados.size() >= LIMITE) {
-                enviados.removeFirst();
-            }
-            enviados.addLast(notificacao.destinatario() + " | " + notificacao.assunto());
-        }
-    }
-
-    public List<String> getEnviados() {
-        synchronized (enviados) {
-            return List.copyOf(enviados);
-        }
+        NotificacaoOutboxEntity evento = new NotificacaoOutboxEntity();
+        evento.setDestinatario(notificacao.destinatario());
+        evento.setAssunto(notificacao.assunto());
+        evento.setCorpo(notificacao.corpo());
+        evento.setNumeroProcesso(notificacao.numeroProcesso());
+        outbox.save(evento);
+        log.info("[e-mail] evento={} enfileirado para entrega assíncrona", evento.getId());
     }
 }
