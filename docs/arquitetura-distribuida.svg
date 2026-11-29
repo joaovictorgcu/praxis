@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" role="img" aria-label="Arquitetura distribuída do Praxis: se o worker ou o RabbitMQ cair, os eventos esperam no PostgreSQL" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#8a8a86"/>
+    </marker>
+  </defs>
+  <rect width="760" height="470" fill="#ffffff"/>
+
+  <text x="24" y="32" font-size="15" font-weight="600" fill="#1f1f1d">Se o worker ou o RabbitMQ cair, os eventos esperam no PostgreSQL</text>
+  <text x="24" y="54" font-size="11.5" fill="#5f5f5a">Cinco containers no docker compose; o app nunca fala direto com o broker</text>
+
+  <!-- conectores -->
+  <g fill="none" stroke="#8a8a86" stroke-width="1.25">
+    <path d="M134 150H152V120H170" marker-end="url(#seta)"/>
+    <path d="M134 170H152V200H170" marker-end="url(#seta)"/>
+    <path d="M310 120H350" marker-end="url(#seta)"/>
+    <path d="M310 200H350" marker-end="url(#seta)"/>
+    <path d="M440 224V296" marker-start="url(#seta)" marker-end="url(#seta)"/>
+    <path d="M600 296V208" marker-end="url(#seta)"/>
+    <path d="M676 208V296" marker-end="url(#seta)"/>
+  </g>
+  <text x="330" y="111" text-anchor="middle" font-size="11.5" fill="#5f5f5a">SQL</text>
+  <text x="330" y="191" text-anchor="middle" font-size="11.5" fill="#5f5f5a">SQL</text>
+  <text x="448" y="264" font-size="11.5" fill="#5f5f5a">outbox / entrega</text>
+  <text x="592" y="244" text-anchor="end" font-size="11.5" fill="#5f5f5a">publica</text>
+  <text x="684" y="244" font-size="11.5" fill="#5f5f5a">consome</text>
+
+  <!-- clientes -->
+  <rect x="24" y="124" width="110" height="72" rx="8" fill="none" stroke="#8a8a86" stroke-width="1.25"/>
+  <text x="79" y="148" text-anchor="middle" font-weight="600" fill="#1f1f1d">Clientes</text>
+  <text x="79" y="164" text-anchor="middle" font-size="11.5" fill="#1f1f1d">navegador</text>
+  <text x="79" y="180" text-anchor="middle" font-size="11.5" fill="#1f1f1d">script ps1</text>
+
+  <!-- app e app2 -->
+  <rect x="170" y="92" width="140" height="56" rx="8" fill="none" stroke="#8a8a86" stroke-width="1.25"/>
+  <text x="240" y="116" text-anchor="middle" font-weight="600" fill="#1f1f1d">app :8080</text>
+  <text x="240" y="132" text-anchor="middle" font-size="11.5" fill="#1f1f1d">HTTP + regras</text>
+  <rect x="170" y="172" width="140" height="56" rx="8" fill="none" stroke="#8a8a86" stroke-width="1.25"/>
+  <text x="240" y="196" text-anchor="middle" font-weight="600" fill="#1f1f1d">app2 :8081</text>
+  <text x="240" y="212" text-anchor="middle" font-size="11.5" fill="#1f1f1d">HTTP + regras</text>
+
+  <!-- PostgreSQL (destaque) -->
+  <rect x="350" y="80" width="180" height="144" rx="8" fill="#2a78d6" fill-opacity="0.12" stroke="#2a78d6" stroke-width="2"/>
+  <text x="440" y="104" text-anchor="middle" font-weight="600" fill="#1f1f1d">PostgreSQL</text>
+  <text x="366" y="126" font-size="11.5" fill="#5f5f5a">fonte da verdade</text>
+  <text x="366" y="148" font-size="11.5" fill="#1f1f1d">entidades</text>
+  <text x="366" y="166" font-size="11.5" fill="#1f1f1d">agenda_lock</text>
+  <text x="366" y="184" font-size="11.5" fill="#1f1f1d">notificacao_outbox</text>
+  <text x="366" y="202" font-size="11.5" fill="#1f1f1d">notificacao_entrega</text>
+
+  <!-- RabbitMQ -->
+  <rect x="576" y="112" width="160" height="96" rx="8" fill="none" stroke="#8a8a86" stroke-width="1.25"/>
+  <text x="656" y="136" text-anchor="middle" font-weight="600" fill="#1f1f1d">RabbitMQ</text>
+  <text x="592" y="160" font-size="11.5" fill="#1f1f1d">fila durável + retry</text>
+  <text x="592" y="178" font-size="11.5" fill="#1f1f1d">dead-letter (DLX)</text>
+
+  <!-- worker -->
+  <rect x="350" y="296" width="386" height="80" rx="8" fill="none" stroke="#8a8a86" stroke-width="1.25"/>
+  <text x="543" y="320" text-anchor="middle" font-weight="600" fill="#1f1f1d">worker (sem HTTP)</text>
+  <text x="366" y="344" font-size="11.5" fill="#1f1f1d">lê o outbox a cada 1 s e publica com confirmação</text>
+  <text x="366" y="362" font-size="11.5" fill="#1f1f1d">consome a fila e grava a entrega por evento_id</text>
+
+  <!-- legenda de responsabilidades -->
+  <line x1="24" y1="404" x2="736" y2="404" stroke="#e4e3df"/>
+  <text x="24" y="428" font-size="11.5" fill="#5f5f5a">app/app2: telas, API e regras; gravam o alerta e o evento do outbox na mesma transação.</text>
+  <text x="24" y="448" font-size="11.5" fill="#5f5f5a">worker: mesmo artefato com perfil "worker"; publica, consome e pode reiniciar sem afetar o usuário.</text>
+</svg>

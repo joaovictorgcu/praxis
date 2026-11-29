@@ -423,3 +423,54 @@ A utilização da IA serviu, portanto, como uma ferramenta de apoio e consulta d
 - benchmark com temporização fabricada: todos os números foram produzidos por
   testes executados;
 - um lock em memória: não coordena duas instâncias/JVMs.
+
+### Validação final da Entrega 2 — Luis Eduardo Bérard
+
+Ferramenta: Claude Code (modelo Claude Opus), rodando no VS Code com acesso ao
+repositório e ao terminal. A IA executou comandos (testes, Docker, scripts) e
+propôs alterações; eu revisei cada mudança antes do commit `e5d8a27`.
+
+#### Prompts relevantes
+
+1. "tem alguns ajustes que é necessario ver, antes de entregar ao professor":
+   enviei a lista de pendências (Docker não executado, demo de queda do worker
+   ou broker, benchmark no ambiente final, atualização simultânea com mais de
+   uma instância, build completo, ensaio, repositório remoto) e pedi uma análise.
+2. "tirando o ensaio, vamos fazer logo tudo ai eu faço o commit": pedi para
+   implementar o que dava sem Docker.
+3. Instalação do Docker Desktop e do WSL, passo a passo, com prints dos erros
+   ("WSL not installed").
+4. "prepara o roteiro da apresentação da segunda": roteiro e fala de cada um
+   dos 5 integrantes.
+5. "Da a nota pra o nosso projeto da entrega 2": avaliação pela rubrica e
+   pedido para corrigir os três pontos fracos (relatório de IA, diagrama e
+   benchmark por número de threads).
+
+#### O que a IA encontrou e foi aceito
+
+| Problema encontrado | Causa | Correção aceita |
+|---|---|---|
+| Build com 47 de 329 testes falhando | `DadosDeExemplo` criava audiência antes de `AgendaLockInitializer` inserir a linha de bloqueio (ordem de inicialização indefinida no H2) | `@Order(HIGHEST_PRECEDENCE)` no inicializador; `MigracaoFlywayTest` atualizado de 8 para 10 migrações |
+| Benchmark documentado (1,92x) não se reproduzia: o paralelo saía 2 a 4 vezes mais lento | Agente do JaCoCo ativo nos testes: as threads disputam os contadores de cobertura | Benchmark roda com `-Djacoco.skip=true`; lote de 20 mil prazos, 5 aquecimentos, 9 repetições, ambiente impresso no log; números antigos substituídos pelos medidos |
+| "Concorrência entre instâncias" era só threads numa JVM com H2 | O teste não provava nada distribuído | Serviço `app2` no compose e script `scripts/concorrencia-duas-instancias.ps1`; validado com PostgreSQL: 1 aceita, 19 conflitos |
+| Script HTTP não mantinha a sessão no compose | Cookie de sessão `Secure` no perfil prod, acessado por http | `SERVER_SERVLET_SESSION_COOKIE_SECURE=false` só no compose local |
+| Demo de falha sem forma de gerar alertas novos nem de consultar o outbox | Varredura automática só às 7h; Postgres sem porta exposta | Roteiro usa "Simular Data" + "Rodar Varredura" e `docker compose exec postgres psql` |
+
+#### Sugestões rejeitadas ou corrigidas
+
+- **Manter os números antigos do benchmark (952 ms, 1,92x):** rejeitado, porque
+  não se reproduziam nesta máquina. Só ficaram números medidos aqui.
+- **Rodar o benchmark ao vivo na apresentação:** rejeitado. Leva cerca de 1
+  minuto e varia; mostramos a tabela.
+- **Considerar o teste de 16 threads como prova de múltiplas instâncias:**
+  rejeitado. A prova tinha que usar duas JVMs e o mesmo banco.
+- **Lock por sala em vez de lock global da agenda:** adiado. Para um
+  escritório o lock global basta; ficou registrado como limitação.
+- **Demonstrar a dead-letter ao vivo:** adiado. Exigiria forçar uma falha no
+  consumidor; a configuração está documentada.
+
+#### Verificação humana
+
+Acompanhei a execução de cada validação no Docker (duas instâncias, queda do
+worker, queda do RabbitMQ) e conferi os resultados no banco antes de aceitar os
+números no README.

@@ -62,21 +62,22 @@ Para rodar os testes: `./mvnw test` (ou `.\mvnw.cmd test`), detalhes em [Testes]
 
 ## Entrega 2 - execução distribuída
 
-A implementação distribuída usa containers separados para a interface, banco,
-broker e processamento assíncrono:
+A implementação distribuída usa containers separados para a interface, o banco,
+o broker e o processamento assíncrono:
 
-```text
-Navegador -> app:8080 -> PostgreSQL
-                    \-> outbox no PostgreSQL -> worker -> RabbitMQ -> consumidor
-PostgreSQL e RabbitMQ têm volumes/estado durável; o worker pode reiniciar.
-```
+![Arquitetura distribuída: clientes chamam app e app2, que gravam no PostgreSQL; o worker lê o outbox, publica no RabbitMQ, consome a fila e grava a entrega](docs/arquitetura-distribuida.svg)
 
-- **app**: Spring Boot, HTTP e persistência.
-- **worker**: o mesmo artefato com `SPRING_PROFILES_ACTIVE=prod,worker`, sem
-  servidor HTTP. Publica o outbox no RabbitMQ e entrega notificações.
-- **postgres**: fonte forte de consistência das entidades e das tabelas de
-  outbox/entrega.
-- **rabbitmq**: desacoplamento, fila durável e dead-letter queue.
+Por que cada serviço existe separado:
+
+| Serviço | Responsabilidade | Por que separado |
+|---|---|---|
+| **app** e **app2** | Telas, API REST e regras de negócio | Duas instâncias da mesma aplicação, para provar que a consistência vem do banco e não da memória de uma JVM. |
+| **worker** | Publicar o outbox no RabbitMQ e consumir as notificações | Tem outro ciclo de vida que o atendimento HTTP: pode cair ou reiniciar sem que o usuário perceba. É o mesmo artefato, com `SPRING_PROFILES_ACTIVE=prod,worker` e sem servidor HTTP. |
+| **postgres** | Fonte da verdade: entidades, `agenda_lock`, outbox e entregas | Estado durável e transacional; o outbox e o lock dependem das transações dele. |
+| **rabbitmq** | Fila durável, retry e dead-letter | Desacopla quem gera o alerta de quem o entrega. |
+
+Não transformamos o sistema em microsserviços: as regras de negócio continuam
+em um único artefato, e só a entrega de notificações ganhou um processo próprio.
 
 ### Rodar
 
@@ -188,14 +189,15 @@ Metodologia: 20.000 prazos (100 próximos do alerta), 5 aquecimentos, mediana de
 só o cálculo de domínio, sem banco nem broker, com limiar 1 para forçar o
 caminho paralelo.
 
-Ambiente: Intel Core i5-1335U (10 núcleos, 12 threads), 7,7 GB de RAM,
-Windows 11 Home 10.0.26200, Java 24.0.2 HotSpot, fora de container.
+Ambiente: Intel Core i5-1335U (2 núcleos de desempenho + 8 de eficiência,
+12 threads), 7,7 GB de RAM, Windows 11 Home 10.0.26200, Java 24.0.2 HotSpot,
+fora de container.
 
-| Execução | Sequencial (mediana) | Paralela, 4 threads (mediana) | Speedup |
-|---|---:|---:|---:|
-| 1 | 253,2 ms | 124,2 ms | 2,04x |
-| 2 | 299,2 ms | 136,7 ms | 2,19x |
-| 3 | 272,4 ms | 138,7 ms | 1,96x |
+![Speedup por número de threads: 0,98x com 1, 1,6x com 2, 2,2x com 4 e 2,7x com 8](docs/benchmark-threads.svg)
+
+O ganho cresce com as threads, mas cada vez menos: 4 threads dão 2,2x e 8 dão
+2,7x. Detalhes, tabela completa e interpretação em
+[Entrega 2](docs/entrega2-distribuida.md#benchmark).
 
 O gargalo é a CPU na contagem de prazos (`diasRestantes` e o calendário), não o
 broker. Com lotes pequenos o ganho não compensa o custo das threads, por isso o

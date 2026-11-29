@@ -2,19 +2,7 @@
 
 ## Arquitetura
 
-```text
-Browser
-  |
-  v
-Praxis app (:8080) ---- PostgreSQL
-  |                         ^  |
-  | outbox gravado junto    |  | resultado visivel
-  v                         |  v
-Praxis worker (sem HTTP) -> RabbitMQ -> consumidor
-                                  |
-                                  v
-                         dead-letter queue
-```
+![Arquitetura distribuída do Praxis](arquitetura-distribuida.svg)
 
 O app trata HTTP, regras e persistencia. O worker publica o outbox e processa
 notificacoes. PostgreSQL guarda o estado de negocio e o estado transacional do
@@ -139,7 +127,7 @@ O tamanho e as repetições podem ser ajustados com `-Dbenchmark.prazos`,
 O teste imprime uma linha `BENCHMARK ambiente` com Java, sistema operacional,
 processadores, heap e se o JaCoCo estava ativo.
 
-Ambiente da medição registrada (28/11/2026):
+Ambiente:
 
 | Item | Valor |
 |---|---|
@@ -147,19 +135,46 @@ Ambiente da medição registrada (28/11/2026):
 | RAM | 7,7 GB |
 | Sistema | Windows 11 Home 10.0.26200 |
 | Java | 24.0.2, Java HotSpot 64-Bit Server VM, heap máximo de 1.972 MB |
-| Execução | direto na JVM, fora de container; notebook ligado na tomada |
+| Execução | direto na JVM, fora de container, sem o Docker rodando |
 
-Resultado (3 execuções seguidas do comando acima):
+### Escalabilidade por número de threads (29/11/2026)
 
-| Execução | Sequencial (mediana) | Paralela, 4 threads (mediana) | Speedup |
-|---|---:|---:|---:|
-| 1 | 253,2 ms | 124,2 ms | 2,04x |
-| 2 | 299,2 ms | 136,7 ms | 2,19x |
-| 3 | 272,4 ms | 138,7 ms | 1,96x |
+Cada número de threads foi medido em 2 execuções separadas do comando acima,
+com `-Dbenchmark.threads=1`, `2`, `4` e `8`. Cada execução já é a mediana de 9
+repetições.
 
-O ganho fica perto de 2x com 4 threads, e não 4x, por três motivos: o
-processador mistura núcleos de desempenho e de eficiência; há o custo de dividir
-o lote e juntar os resultados; e há a alocação de datas na contagem de dias.
+![Speedup por número de threads](benchmark-threads.svg)
+
+| Threads | Sequencial (ms) | Paralela (ms) | Speedup | Eficiência (speedup ÷ threads) |
+|---:|---:|---:|---:|---:|
+| 1 | 742,3 / 697,8 | 755,6 / 715,1 | 0,98x / 0,98x | 98% |
+| 2 | 723,6 / 700,1 | 452,5 / 449,9 | 1,60x / 1,56x | 79% |
+| 4 | 702,8 / 633,5 | 302,0 / 297,9 | 2,33x / 2,13x | 56% |
+| 8 | 721,3 / 664,6 | 243,1 / 263,9 | 2,97x / 2,52x | 34% |
+
+Valores na forma "execução 1 / execução 2". Nestas execuções o notebook estava
+**na bateria**, por isso os tempos absolutos são mais altos que os de 28/11,
+medidos na tomada (cerca de 270 ms sequencial e 130 ms com 4 threads, de 1,96x a
+2,19x em 3 execuções). O speedup, que compara as duas versões na mesma
+execução, ficou consistente entre os dois dias.
+
+**Interpretação:**
+
+- **Com 1 thread o custo da paralelização é cerca de 2%** (0,98x): dividir o lote
+  e juntar os resultados é barato; o que pesa é a contagem de dias.
+- **O ganho é real, mas sublinear.** Com 2 threads a eficiência já cai para 79%,
+  e com 8 para 34%. O i5-1335U tem só 2 núcleos de desempenho; a partir da
+  terceira thread o trabalho vai para núcleos de eficiência, mais lentos. Além
+  disso, a contagem cria muitos `LocalDate`, e alocação e coleta de lixo são
+  compartilhadas entre as threads.
+- **Por que o padrão é 4 threads.** Passar de 4 para 8 threads rende só mais
+  cerca de 0,5x, com o dobro de núcleos ocupados. A varredura roda no worker
+  (agendada) ou no app (manual), que também atende HTTP; 4 threads deixam CPU
+  livre para o resto. O valor é ajustável em `PRAXIS_PRAZOS_PARALLELISM`.
+- **Onde está o gargalo.** Na varredura, é a CPU na contagem de dias úteis. No
+  sistema distribuído completo, o tempo de uma varredura real também inclui
+  carregar os prazos do PostgreSQL e gravar alertas e outbox; essa parte não foi
+  medida e tende a dominar com poucos prazos.
 
 **Cuidado com o JaCoCo.** Com o agente de cobertura ativo (um `mvnw test` comum),
 a versão paralela fica de 2 a 4 vezes *mais lenta* que a sequencial. O agente
