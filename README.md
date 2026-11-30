@@ -95,7 +95,7 @@ com `unless-stopped`.
 Os testes que acompanham a implementação são:
 
 ```powershell
-.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,AgendaConsistenciaDistribuidaTest" test
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,BenchmarkVarreduraTest,AgendaConsistenciaDistribuidaTest,OutboxResilienciaTest,FeriadoCacheEntreInstanciasTest" test
 ```
 
 ### Notificações confiáveis
@@ -112,7 +112,25 @@ redelivery com a mesma chave não cria entrega duplicada. Falhas do consumidor
 são reprocessadas pelo retry do Spring AMQP e, depois do limite, vão para a
 dead-letter queue.
 
+O publicador usa uma transação curta **por evento** e reserva a linha com
+`FOR UPDATE SKIP LOCKED`: dá para escalar o `worker` sem publicar o mesmo
+evento duas vezes. Cada falha fica registrada na linha (`tentativas`,
+`ultimo_erro`), o evento que falhou vai para o fim da fila e, com o broker fora,
+o ciclo para na primeira falha em vez de somar timeouts. Tudo coberto por
+`OutboxResilienciaTest`, que roda sem Docker. Tabela completa de garantias em
+[Entrega 2](docs/entrega2-distribuida.md#comunicação-assíncrona).
+
 ### Demonstração de falha
+
+Automatizada, com o log da execução gravado em `docs/evidencias/`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo-falha.ps1
+```
+
+O script derruba o worker e depois o RabbitMQ, gera alertas durante cada queda,
+mostra os eventos parados no outbox, religa, mede o tempo até drenar e confere
+`publicados = entregas` sem duplicata. Passo a passo manual:
 
 1. Suba o ambiente e gere um alerta no fluxo do motor de prazos.
 2. Confirme as linhas pendentes com a tabela `notificacao_outbox`.
@@ -166,6 +184,12 @@ Como são JVMs diferentes, a coordenação só pode vir do banco.
 O teste automatizado `AgendaConsistenciaDistribuidaTest` cobre o mesmo cenário
 dentro de uma JVM: 16 threads, 1 aceita e 15 rejeitadas.
 
+O calendário de feriados é cacheado em cada instância e tem consistência
+eventual com atraso limitado: o cache confere a assinatura da tabela no banco a
+cada 1 s, então um feriado cadastrado na 8080 passa a valer na 8081 e no worker
+em até 1 s (`FeriadoCacheEntreInstanciasTest` e
+`scripts\feriado-entre-instancias.ps1`).
+
 O roteiro completo da apresentação, com a queda do worker e do broker, está em
 [docs/roteiro-demonstracao.md](docs/roteiro-demonstracao.md).
 
@@ -198,6 +222,16 @@ fora de container.
 O ganho cresce com as threads, mas cada vez menos: 4 threads dão 2,2x e 8 dão
 2,7x. Detalhes, tabela completa e interpretação em
 [Entrega 2](docs/entrega2-distribuida.md#benchmark).
+
+De ponta a ponta, com banco (carregar, avaliar e gravar marcos e outbox), a
+varredura de 5.000 prazos cai de 504,5 ms para 201,9 ms: **2,50x**. Avaliar é
+~95% do tempo sequencial; carregar e gravar somam pouco. Para o sistema
+distribuído, `scripts\benchmark-distribuido.ps1` mede vazão e latência com 1 e
+2 instâncias e a latência do caminho outbox → entrega.
+
+```powershell
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=BenchmarkVarreduraTest" test
+```
 
 O gargalo é a CPU na contagem de prazos (`diasRestantes` e o calendário), não o
 broker. Com lotes pequenos o ganho não compensa o custo das threads, por isso o

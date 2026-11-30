@@ -86,10 +86,10 @@ class MigracaoFlywayTest {
     }
 
     @Test
-    @DisplayName("migracoes V1 a V10 aplicadas e validadas pelo Hibernate; fluxo basico grava e le")
+    @DisplayName("migracoes V1 a V11 aplicadas e validadas pelo Hibernate; fluxo basico grava e le")
     void esquemaVersionado() {
-        assertEquals(10, flyway.info().applied().length);
-        assertEquals("10", flyway.info().current().getVersion().getVersion());
+        assertEquals(11, flyway.info().applied().length);
+        assertEquals("11", flyway.info().current().getVersion().getVersion());
 
         // Usuarios iniciais entraram pela carga (tabela usuario com senha_provisoria).
         assertNotNull(autenticar.executar(new UsuariosUseCases.Autenticar.Comando(

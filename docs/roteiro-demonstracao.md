@@ -180,6 +180,32 @@ Sql "select sala, numero_processo, data_hora_inicio from audiencias where sala l
 
 Para mais carga: `-Tentativas 50`.
 
+### 5b. Calendário consistente entre instâncias (1 min)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\feriado-entre-instancias.ps1
+```
+
+Cadastra um feriado na 8080 e mede quanto a 8081 demora a enxergá-lo, e
+depois a remoção. Esperado: menos de 1 s nos dois sentidos. O que explicar:
+cada instância tem cache de feriados (o calendário pergunta dia a dia); o cache
+confere a assinatura da tabela no banco a cada 1 s. É consistência eventual com
+atraso limitado, escolhida porque feriado é cadastro raro e ir ao banco a cada
+dia contado custaria caro em toda varredura.
+
+### Plano B: tudo automatizado
+
+Se faltar tempo ou algo travar ao vivo, os passos 2 a 4 rodam sozinhos e
+deixam o log em `docs/evidencias/`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo-falha.ps1
+```
+
+Rode antes da apresentação também, para já ter a evidência no repositório.
+Use um banco novo (`docker compose down -v; docker compose up -d`): cada marco
+de prazo alerta uma vez só, e o script precisa de datas que ainda geram alerta.
+
 ## 6. Paralelismo e benchmark (2 min)
 
 Rodar fora do Docker, com o JaCoCo desligado:
@@ -192,6 +218,24 @@ Procurar no log as duas linhas `BENCHMARK ambiente` e `BENCHMARK prazos`.
 Comparar com a tabela de [entrega2-distribuida.md](entrega2-distribuida.md#benchmark).
 Explicar por que o ganho fica perto de 2x com 4 threads e por que o JaCoCo
 precisa estar desligado.
+
+Gargalo com banco: mostrar a tabela do `BenchmarkVarreduraTest` (2,50x de
+ponta a ponta; avaliar ~95% do tempo) e, no ambiente de pé, as linhas
+`varredura: ... carregar_ms=... avaliar_ms=... gravar_ms=...`:
+
+```powershell
+docker compose logs app | Select-String "varredura: prazos="
+```
+
+Sistema distribuído (rodar antes, leva ~1 min; mostrar o log gerado):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\benchmark-distribuido.ps1
+```
+
+O que explicar: leitura ganha com a segunda instância; escrita de audiência
+não, porque todas passam pelo mesmo `agenda_lock` - o custo da consistência
+forte, escolhido de propósito.
 
 ## 7. Encerrar
 
