@@ -16,6 +16,9 @@ public interface AudienciaJpaRepository extends JpaRepository<AudienciaEntity, L
 
     List<AudienciaEntity> findBySalaAndAtivaTrueOrderByDataHoraInicio(String sala);
 
-    List<AudienciaEntity> findByAtivaTrueAndDataHoraInicioGreaterThanEqualAndDataHoraFimLessThanEqualOrderByDataHoraInicio(
-            LocalDateTime dataInicio, LocalDateTime dataFim);
+    List<AudienciaEntity> findByAtivaTrueAndDataHoraInicioBeforeAndDataHoraFimAfterOrderByDataHoraInicio(
+            LocalDateTime dataFim, LocalDateTime dataInicio);
+
+    List<AudienciaEntity> findByDataHoraInicioBeforeAndDataHoraFimAfterOrderByDataHoraInicio(
+            LocalDateTime dataFim, LocalDateTime dataInicio);
 }

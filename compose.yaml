@@ -15,19 +15,23 @@ services:
 
   rabbitmq:
     image: rabbitmq:4-management
+    init: true
+    restart: unless-stopped
     environment:
       RABBITMQ_DEFAULT_USER: praxis
       RABBITMQ_DEFAULT_PASS: praxis-local-only
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+      interval: 10s
+      timeout: 30s
+      retries: 10
+      start_period: 5m
     ports:
       - "15672:15672"
 
   app:
     build: .
+    init: true
     environment:
       SPRING_PROFILES_ACTIVE: prod
       PRAXIS_DB_URL: jdbc:postgresql://postgres:5432/praxis
@@ -35,6 +39,7 @@ services:
       PRAXIS_DB_PASSWORD: praxis-local-only
       PRAXIS_ADMIN_USUARIO: admin@admin
       PRAXIS_ADMIN_SENHA: praxis123
+      PRAXIS_DB_POOL: "10"
       PRAXIS_DADOS_EXEMPLO: "true"
       PRAXIS_EXIGIR_TROCA: "false"
       PRAXIS_JOBS_ENABLED: "false"
@@ -54,11 +59,13 @@ services:
   # usuarios e dados de exemplo ja vem do "app".
   app2:
     build: .
+    init: true
     environment:
       SPRING_PROFILES_ACTIVE: prod
       PRAXIS_DB_URL: jdbc:postgresql://postgres:5432/praxis
       PRAXIS_DB_USER: praxis
       PRAXIS_DB_PASSWORD: praxis-local-only
+      PRAXIS_DB_POOL: "10"
       PRAXIS_DADOS_EXEMPLO: "false"
       PRAXIS_ESCRITORIOS_INICIAIS: "false"
       PRAXIS_USUARIOS_INICIAIS: "false"
@@ -79,6 +86,7 @@ services:
 
   worker:
     build: .
+    init: true
     environment:
       SPRING_PROFILES_ACTIVE: prod,worker
       SPRING_MAIN_WEB_APPLICATION_TYPE: none
@@ -90,6 +98,7 @@ services:
       PRAXIS_USUARIOS_INICIAIS: "false"
       PRAXIS_ADVOGADOS_INICIAIS: "false"
       PRAXIS_JOBS_ENABLED: "true"
+      PRAXIS_OUTBOX_POLL_INTERVAL_MS: "5000"
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: praxis
       SPRING_RABBITMQ_PASSWORD: praxis-local-only

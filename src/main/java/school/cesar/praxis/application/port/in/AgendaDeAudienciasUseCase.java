@@ -47,6 +47,9 @@ public interface AgendaDeAudienciasUseCase {
     /** Inclui as canceladas: a tela de administracao mostra a agenda inteira. */
     List<AudienciaResponse> listarTodasAsAudiencias();
 
+    /** Inclui as canceladas que se sobrepõem ao intervalo informado. */
+    List<AudienciaResponse> listarTodasAsAudienciasPorPeriodo(LocalDateTime dataInicio, LocalDateTime dataFim);
+
     /**
      * Caso de uso: Listar audiências por sala
      * 

@@ -36,13 +36,38 @@ function Novo-Cliente([string] $base) {
     return $cliente
 }
 
+function Aguardar-Instancia($cliente, [string] $base) {
+    $limite = (Get-Date).AddMinutes(10)
+    $proximoAviso = (Get-Date).AddSeconds(30)
+    $ultimoErro = "sem resposta HTTP"
+    while ((Get-Date) -lt $limite) {
+        try {
+            $resposta = $cliente.GetAsync("/login").Result
+            if ($resposta.IsSuccessStatusCode) {
+                $resposta.Dispose()
+                return
+            }
+            $ultimoErro = "HTTP $([int] $resposta.StatusCode)"
+            $resposta.Dispose()
+        }
+        catch {
+            $ultimoErro = $_.Exception.GetBaseException().Message
+        }
+        if ((Get-Date) -ge $proximoAviso) {
+            Write-Host "  aguardando $base responder..."
+            $proximoAviso = (Get-Date).AddSeconds(30)
+        }
+        Start-Sleep -Seconds 3
+    }
+    throw "instancia $base nao ficou pronta em 10 minutos ($ultimoErro). Verifique docker compose logs app2."
+}
+
 function Entrar($cliente) {
     $campos = New-Object 'System.Collections.Generic.Dictionary[string,string]'
     $campos["email"] = $Usuario
     $campos["senha"] = $Senha
     $form = New-Object System.Net.Http.FormUrlEncodedContent($campos)
     $resposta = $cliente.PostAsync("/login", $form).Result
-    $html = $resposta.Content.ReadAsStringAsync().Result
     if ($resposta.RequestMessage.RequestUri.AbsolutePath -eq "/login") {
         throw "login recusado em $($cliente.BaseAddress): confira usuario/senha"
     }
@@ -58,9 +83,22 @@ Write-Host "== Login nas instancias ==" -ForegroundColor Cyan
 $clientes = @()
 foreach ($base in $Instancias) {
     $c = Novo-Cliente $base
+    Aguardar-Instancia $c $base
     $token = Entrar $c
     $clientes += [pscustomobject]@{ Base = $base; Cliente = $c; Csrf = $token }
     Write-Host "  $base ok"
+}
+
+$cadastros = $clientes[0].Cliente
+$clienteDisponivel = @($cadastros.GetStringAsync("/api/clientes").Result | ConvertFrom-Json) |
+    Where-Object { $_.ativo } | Select-Object -First 1
+$parteDisponivel = @($cadastros.GetStringAsync("/api/partes-contrarias").Result | ConvertFrom-Json) |
+    Where-Object { $_.ativa } | Select-Object -First 1
+if ($null -eq $clienteDisponivel) {
+    throw "Nenhum cliente ativo cadastrado; cadastre um cliente antes da demonstracao."
+}
+if ($null -eq $parteDisponivel) {
+    throw "Nenhuma parte contraria ativa cadastrada; cadastre uma parte antes da demonstracao."
 }
 
 $execucao = [guid]::NewGuid().ToString().Substring(0, 8)
@@ -75,12 +113,13 @@ $pedidos = @()
 for ($i = 0; $i -lt $Tentativas; $i++) {
     $alvo = $clientes[$i % $clientes.Count]
     $corpo = @{
-        numeroProcesso  = "DEMO-$execucao-$i"
-        nomeParteAutora = "Parte $i"
-        dataHoraInicio  = $inicio.ToString("yyyy-MM-dd'T'HH:mm:ss")
-        dataHoraFim     = $fim.ToString("yyyy-MM-dd'T'HH:mm:ss")
-        sala            = $sala
-        observacoes     = "concorrencia entre instancias"
+        numeroProcesso   = "DEMO-$execucao-$i"
+        clienteId        = $clienteDisponivel.id
+        parteContrariaId = $parteDisponivel.id
+        dataHoraInicio   = $inicio.ToString("yyyy-MM-dd'T'HH:mm:ss")
+        dataHoraFim      = $fim.ToString("yyyy-MM-dd'T'HH:mm:ss")
+        sala             = $sala
+        observacoes      = "concorrencia entre instancias"
     } | ConvertTo-Json -Compress
     $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Post, "/api/audiencias")
     $req.Content = New-Object System.Net.Http.StringContent($corpo, [Text.Encoding]::UTF8, "application/json")
@@ -91,16 +130,35 @@ for ($i = 0; $i -lt $Tentativas; $i++) {
 $relogio = [Diagnostics.Stopwatch]::StartNew()
 $tarefas = @()
 foreach ($p in $pedidos) { $tarefas += $p.Cliente.SendAsync($p.Requisicao) }
-[System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]] $tarefas)
+try {
+    [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]] $tarefas)
+}
+catch [System.AggregateException] {
+    # Mostra abaixo a falha de cada pedido junto com os resultados parciais.
+}
 $relogio.Stop()
 
 $resultados = for ($i = 0; $i -lt $pedidos.Count; $i++) {
-    $r = $tarefas[$i].Result
+    $tarefa = $tarefas[$i]
+    if ($tarefa.IsFaulted) {
+        $status = 0
+        $resposta = ($tarefa.Exception.Flatten().InnerExceptions |
+            ForEach-Object { $_.GetBaseException().Message }) -join "; "
+    }
+    elseif ($tarefa.IsCanceled) {
+        $status = 0
+        $resposta = "requisicao cancelada"
+    }
+    else {
+        $r = $tarefa.Result
+        $status = [int] $r.StatusCode
+        $resposta = $r.Content.ReadAsStringAsync().Result
+    }
     [pscustomobject]@{
         Pedido    = $pedidos[$i].Numero
         Instancia = $pedidos[$i].Base
-        Status    = [int] $r.StatusCode
-        Resposta  = $r.Content.ReadAsStringAsync().Result
+        Status    = $status
+        Resposta  = $resposta
     }
 }
 

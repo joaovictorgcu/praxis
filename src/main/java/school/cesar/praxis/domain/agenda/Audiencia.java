@@ -18,15 +18,25 @@ public class Audiencia {
     private boolean ativa = true;
     private LocalDateTime criadaEm;
     private LocalDateTime atualizadaEm;
+    private Long clienteId;
+    private Long parteContrariaId;
 
     public Audiencia(String numeroProcesso, String nomeParteAutora,
                      LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim, String sala) {
+        this(numeroProcesso, nomeParteAutora, dataHoraInicio, dataHoraFim, sala, null, null);
+    }
+
+    public Audiencia(String numeroProcesso, String nomeParteAutora,
+                     LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim, String sala,
+                     Long clienteId, Long parteContrariaId) {
         validarParametros(numeroProcesso, nomeParteAutora, dataHoraInicio, dataHoraFim, sala);
         this.numeroProcesso = numeroProcesso;
         this.nomeParteAutora = nomeParteAutora;
         this.dataHoraInicio = dataHoraInicio;
         this.dataHoraFim = dataHoraFim;
         this.sala = sala;
+        this.clienteId = clienteId;
+        this.parteContrariaId = parteContrariaId;
         this.criadaEm = LocalDateTime.now();
         this.ativa = true;
     }
@@ -40,6 +50,14 @@ public class Audiencia {
                      LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim, String sala,
                      String observacoes, boolean ativa, LocalDateTime criadaEm,
                      LocalDateTime atualizadaEm) {
+        this(id, numeroProcesso, nomeParteAutora, dataHoraInicio, dataHoraFim, sala,
+                observacoes, ativa, criadaEm, atualizadaEm, null, null);
+    }
+
+    public Audiencia(Long id, String numeroProcesso, String nomeParteAutora,
+                     LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim, String sala,
+                     String observacoes, boolean ativa, LocalDateTime criadaEm,
+                     LocalDateTime atualizadaEm, Long clienteId, Long parteContrariaId) {
         this.id = id;
         this.numeroProcesso = numeroProcesso;
         this.nomeParteAutora = nomeParteAutora;
@@ -50,6 +68,8 @@ public class Audiencia {
         this.ativa = ativa;
         this.criadaEm = criadaEm;
         this.atualizadaEm = atualizadaEm;
+        this.clienteId = clienteId;
+        this.parteContrariaId = parteContrariaId;
     }
 
     public boolean temConflitoCom(Audiencia outra) {
@@ -80,11 +100,20 @@ public class Audiencia {
 
     public void atualizar(String nomeParteAutora, LocalDateTime dataHoraInicio,
                           LocalDateTime dataHoraFim, String sala, String observacoes) {
+        atualizar(nomeParteAutora, dataHoraInicio, dataHoraFim, sala, observacoes,
+                clienteId, parteContrariaId);
+    }
+
+    public void atualizar(String nomeParteAutora, LocalDateTime dataHoraInicio,
+                          LocalDateTime dataHoraFim, String sala, String observacoes,
+                          Long clienteId, Long parteContrariaId) {
         this.nomeParteAutora = nomeParteAutora;
         this.dataHoraInicio = dataHoraInicio;
         this.dataHoraFim = dataHoraFim;
         this.sala = sala;
         this.observacoes = observacoes;
+        this.clienteId = clienteId;
+        this.parteContrariaId = parteContrariaId;
         this.atualizadaEm = LocalDateTime.now();
     }
 
@@ -153,6 +182,14 @@ public class Audiencia {
 
     public LocalDateTime getAtualizadaEm() {
         return atualizadaEm;
+    }
+
+    public Long getClienteId() {
+        return clienteId;
+    }
+
+    public Long getParteContrariaId() {
+        return parteContrariaId;
     }
 
     @Override

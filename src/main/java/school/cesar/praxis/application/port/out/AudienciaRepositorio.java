@@ -22,4 +22,6 @@ public interface AudienciaRepositorio {
     List<Audiencia> porSalaAtivas(String sala);
 
     List<Audiencia> porPeriodoAtivas(LocalDateTime dataInicio, LocalDateTime dataFim);
+
+    List<Audiencia> porPeriodoTodas(LocalDateTime dataInicio, LocalDateTime dataFim);
 }

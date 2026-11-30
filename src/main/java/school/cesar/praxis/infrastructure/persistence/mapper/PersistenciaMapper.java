@@ -525,6 +525,8 @@ public final class PersistenciaMapper {
         entidade.setId(audiencia.getId());
         entidade.setNumeroProcesso(audiencia.getNumeroProcesso());
         entidade.setNomeParteAutora(audiencia.getNomeParteAutora());
+        entidade.setClienteId(audiencia.getClienteId());
+        entidade.setParteContrariaId(audiencia.getParteContrariaId());
         entidade.setDataHoraInicio(audiencia.getDataHoraInicio());
         entidade.setDataHoraFim(audiencia.getDataHoraFim());
         entidade.setSala(audiencia.getSala());
@@ -546,7 +548,9 @@ public final class PersistenciaMapper {
                 entidade.getObservacoes(),
                 entidade.isAtiva(),
                 entidade.getCriadaEm(),
-                entidade.getAtualizadaEm());
+                entidade.getAtualizadaEm(),
+                entidade.getClienteId(),
+                entidade.getParteContrariaId());
     }
 
     // --- Arquivo anexado ---

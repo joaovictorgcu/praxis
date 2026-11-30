@@ -5,9 +5,12 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import school.cesar.praxis.application.dto.AudienciaResponse;
+import school.cesar.praxis.application.dto.ClienteResponse;
 import school.cesar.praxis.application.dto.CriarAudienciaRequest;
 import school.cesar.praxis.application.dto.CriarClienteRequest;
 import school.cesar.praxis.application.dto.CriarParteContrariaRequest;
+import school.cesar.praxis.application.dto.ParteContrariaResponse;
 import school.cesar.praxis.application.port.in.AgendaDeAudienciasUseCase;
 import school.cesar.praxis.application.port.in.ClienteUseCase;
 import school.cesar.praxis.application.port.in.ParteContrariaUseCase;
@@ -16,8 +19,12 @@ import school.cesar.praxis.domain.agenda.HorarioInvalidoException;
 import school.cesar.praxis.domain.compartilhado.TipoPessoa;
 import school.cesar.praxis.presentation.web.seguranca.SomenteChefe;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 @SomenteChefe
 @Controller
@@ -232,18 +239,48 @@ public class CadastrosRelacionadosWebController {
     }
 
     @GetMapping("/audiencias")
-    public String audiencias(@RequestParam(required = false) Long editar, Model model) {
-        var lista = audiencias.listarTodasAsAudiencias();
+    public String audiencias(@RequestParam(required = false) Long editar,
+                             @RequestParam(required = false)
+                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataInicio,
+                             @RequestParam(required = false)
+                             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dataFim,
+                             Model model) {
+        List<AudienciaResponse> lista;
+        if (dataInicio == null && dataFim == null) {
+            lista = audiencias.listarTodasAsAudiencias();
+        } else {
+            LocalDate inicio = dataInicio == null ? dataFim : dataInicio;
+            LocalDate fim = dataFim == null ? dataInicio : dataFim;
+            if (fim.isBefore(inicio)) {
+                model.addAttribute("erro", "A data final deve ser igual ou posterior à data inicial.");
+                lista = List.of();
+            } else {
+                lista = audiencias.listarTodasAsAudienciasPorPeriodo(
+                        inicio.atStartOfDay(), fim.plusDays(1).atStartOfDay());
+            }
+        }
         model.addAttribute("audiencias", lista);
-        model.addAttribute("audienciaEdicao", lista.stream()
-                .filter(audiencia -> audiencia.getId().equals(editar) && audiencia.isAtiva())
-                .findFirst().orElse(null));
+        model.addAttribute("audienciaEdicao", editar == null ? null : audiencias.consultarAudiencia(editar));
+        model.addAttribute("dataInicio", dataInicio);
+        model.addAttribute("dataFim", dataFim);
+
+        List<ClienteResponse> todosClientes = clientes.listarTodosOsClientes();
+        List<ParteContrariaResponse> todasPartes = partesContrarias.listarTodasAsPartesContrarias();
+        model.addAttribute("clientes", todosClientes.stream().filter(ClienteResponse::isAtivo).toList());
+        model.addAttribute("partesContrarias", todasPartes.stream().filter(ParteContrariaResponse::isAtiva).toList());
+        Map<Long, String> nomesClientes = todosClientes.stream()
+                .collect(Collectors.toMap(ClienteResponse::getId, ClienteResponse::getNome));
+        Map<Long, String> nomesPartes = todasPartes.stream()
+                .collect(Collectors.toMap(ParteContrariaResponse::getId, ParteContrariaResponse::getNome));
+        model.addAttribute("nomesClientes", nomesClientes);
+        model.addAttribute("nomesPartesContrarias", nomesPartes);
         return "cadastro-audiencias";
     }
 
     @PostMapping("/audiencias")
     public String criarAudiencia(@RequestParam String numeroProcesso,
-                                 @RequestParam String nomeParteAutora,
+                                 @RequestParam Long clienteId,
+                                 @RequestParam Long parteContrariaId,
                                  @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                                  LocalDateTime dataHoraInicio,
                                  @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -253,7 +290,8 @@ public class CadastrosRelacionadosWebController {
                                  RedirectAttributes flash) {
         try {
             audiencias.criarAudiencia(new CriarAudienciaRequest(
-                    numeroProcesso, nomeParteAutora, dataHoraInicio, dataHoraFim, sala, observacoes));
+                    numeroProcesso, null, dataHoraInicio, dataHoraFim, sala, observacoes,
+                    clienteId, parteContrariaId));
             flash.addFlashAttribute("mensagem", "Audiência agendada.");
         } catch (IllegalArgumentException | ConflitoDEAudienciaException | HorarioInvalidoException falha) {
             flash.addFlashAttribute("erro", falha.getMessage());
@@ -263,7 +301,8 @@ public class CadastrosRelacionadosWebController {
 
     @PostMapping("/audiencias/{id}/editar")
     public String editarAudiencia(@PathVariable Long id,
-                                  @RequestParam String nomeParteAutora,
+                                  @RequestParam Long clienteId,
+                                  @RequestParam Long parteContrariaId,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                                   LocalDateTime dataHoraInicio,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
@@ -273,7 +312,8 @@ public class CadastrosRelacionadosWebController {
                                   RedirectAttributes flash) {
         try {
             audiencias.editarAudiencia(id, new CriarAudienciaRequest(
-                    null, nomeParteAutora, dataHoraInicio, dataHoraFim, sala, observacoes));
+                    null, null, dataHoraInicio, dataHoraFim, sala, observacoes,
+                    clienteId, parteContrariaId));
             flash.addFlashAttribute("mensagem", "Audiência atualizada.");
         } catch (IllegalArgumentException | ConflitoDEAudienciaException | HorarioInvalidoException falha) {
             flash.addFlashAttribute("erro", falha.getMessage());

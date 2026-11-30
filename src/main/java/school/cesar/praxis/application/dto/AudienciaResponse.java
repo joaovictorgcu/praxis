@@ -18,6 +18,8 @@ public class AudienciaResponse {
     private boolean ativa;
     private LocalDateTime criadaEm;
     private LocalDateTime atualizadaEm;
+    private Long clienteId;
+    private Long parteContrariaId;
 
     public AudienciaResponse() {}
 
@@ -25,6 +27,15 @@ public class AudienciaResponse {
                             LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim,
                             String sala, String observacoes, boolean ativa,
                             LocalDateTime criadaEm, LocalDateTime atualizadaEm) {
+        this(id, numeroProcesso, nomeParteAutora, dataHoraInicio, dataHoraFim, sala,
+                observacoes, ativa, criadaEm, atualizadaEm, null, null);
+    }
+
+    public AudienciaResponse(Long id, String numeroProcesso, String nomeParteAutora,
+                            LocalDateTime dataHoraInicio, LocalDateTime dataHoraFim,
+                            String sala, String observacoes, boolean ativa,
+                            LocalDateTime criadaEm, LocalDateTime atualizadaEm,
+                            Long clienteId, Long parteContrariaId) {
         this.id = id;
         this.numeroProcesso = numeroProcesso;
         this.nomeParteAutora = nomeParteAutora;
@@ -35,6 +46,8 @@ public class AudienciaResponse {
         this.ativa = ativa;
         this.criadaEm = criadaEm;
         this.atualizadaEm = atualizadaEm;
+        this.clienteId = clienteId;
+        this.parteContrariaId = parteContrariaId;
     }
 
     // Getters e Setters
@@ -117,5 +130,21 @@ public class AudienciaResponse {
 
     public void setAtualizadaEm(LocalDateTime atualizadaEm) {
         this.atualizadaEm = atualizadaEm;
+    }
+
+    public Long getClienteId() {
+        return clienteId;
+    }
+
+    public void setClienteId(Long clienteId) {
+        this.clienteId = clienteId;
+    }
+
+    public Long getParteContrariaId() {
+        return parteContrariaId;
+    }
+
+    public void setParteContrariaId(Long parteContrariaId) {
+        this.parteContrariaId = parteContrariaId;
     }
 }

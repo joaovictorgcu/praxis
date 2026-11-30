@@ -54,8 +54,14 @@ public class AudienciaRepositorioJpa implements AudienciaRepositorio {
 
     @Override
     public List<Audiencia> porPeriodoAtivas(LocalDateTime dataInicio, LocalDateTime dataFim) {
-        return jpa.findByAtivaTrueAndDataHoraInicioGreaterThanEqualAndDataHoraFimLessThanEqualOrderByDataHoraInicio(
-                        dataInicio, dataFim)
+        return jpa.findByAtivaTrueAndDataHoraInicioBeforeAndDataHoraFimAfterOrderByDataHoraInicio(
+                        dataFim, dataInicio)
+                .stream().map(PersistenciaMapper::paraDominio).toList();
+    }
+
+    @Override
+    public List<Audiencia> porPeriodoTodas(LocalDateTime dataInicio, LocalDateTime dataFim) {
+        return jpa.findByDataHoraInicioBeforeAndDataHoraFimAfterOrderByDataHoraInicio(dataFim, dataInicio)
                 .stream().map(PersistenciaMapper::paraDominio).toList();
     }
 }

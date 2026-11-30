@@ -7,9 +7,13 @@ import school.cesar.praxis.application.dto.CriarAudienciaRequest;
 import school.cesar.praxis.application.port.in.AgendaDeAudienciasUseCase;
 import school.cesar.praxis.application.port.out.AgendaLockRepositorio;
 import school.cesar.praxis.application.port.out.AudienciaRepositorio;
+import school.cesar.praxis.application.port.out.ClienteRepositorio;
+import school.cesar.praxis.application.port.out.ParteContrariaRepositorio;
 import school.cesar.praxis.domain.agenda.AgendaDeAudiencias;
 import school.cesar.praxis.domain.agenda.Audiencia;
 import school.cesar.praxis.domain.agenda.HorarioInvalidoException;
+import school.cesar.praxis.domain.cliente.Cliente;
+import school.cesar.praxis.domain.partecontraria.ParteContraria;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -20,23 +24,33 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     private final AudienciaRepositorio audiencias;
     private final AgendaLockRepositorio bloqueiosAgenda;
+    private final ClienteRepositorio clientes;
+    private final ParteContrariaRepositorio partesContrarias;
 
     public AgendaDeAudienciasAppService(AudienciaRepositorio audiencias,
-                                        AgendaLockRepositorio bloqueiosAgenda) {
+                                        AgendaLockRepositorio bloqueiosAgenda,
+                                        ClienteRepositorio clientes,
+                                        ParteContrariaRepositorio partesContrarias) {
         this.audiencias = audiencias;
         this.bloqueiosAgenda = bloqueiosAgenda;
+        this.clientes = clientes;
+        this.partesContrarias = partesContrarias;
     }
 
     @Override
     public AudienciaResponse criarAudiencia(CriarAudienciaRequest request) {
         bloquearAgenda();
         garantirHorarioValido(request.getDataHoraInicio(), request.getDataHoraFim());
+        Cliente cliente = clienteAtivo(request.getClienteId());
+        parteContrariaAtiva(request.getParteContrariaId());
         Audiencia nova = new Audiencia(
                 request.getNumeroProcesso(),
-                request.getNomeParteAutora(),
+                cliente.getNome(),
                 request.getDataHoraInicio(),
                 request.getDataHoraFim(),
-                request.getSala());
+                request.getSala(),
+                request.getClienteId(),
+                request.getParteContrariaId());
         nova.setObservacoes(request.getObservacoes());
         AgendaDeAudiencias.de(audiencias.porSalaAtivas(nova.getSala())).garantirSemConflito(nova);
         return converterParaResponse(audiencias.salvar(nova));
@@ -73,6 +87,13 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AudienciaResponse> listarTodasAsAudienciasPorPeriodo(LocalDateTime dataInicio, LocalDateTime dataFim) {
+        return audiencias.porPeriodoTodas(dataInicio, dataFim).stream()
+                .map(this::converterParaResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AudienciaResponse> listarAudienciasPorSala(String sala) {
         return audiencias.porSalaAtivas(sala).stream().map(this::converterParaResponse).toList();
     }
@@ -90,8 +111,6 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
         Audiencia audiencia = audiencias.porId(id)
                 .orElseThrow(() -> new IllegalArgumentException("Audiência não encontrada com ID: " + id));
 
-        String nomeParteAutora = request.getNomeParteAutora() != null
-                ? request.getNomeParteAutora() : audiencia.getNomeParteAutora();
         LocalDateTime dataHoraInicio = request.getDataHoraInicio() != null
                 ? request.getDataHoraInicio() : audiencia.getDataHoraInicio();
         LocalDateTime dataHoraFim = request.getDataHoraFim() != null
@@ -99,9 +118,15 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
         String sala = request.getSala() != null ? request.getSala() : audiencia.getSala();
         String observacoes = request.getObservacoes() != null
                 ? request.getObservacoes() : audiencia.getObservacoes();
+        Long clienteId = request.getClienteId() != null ? request.getClienteId() : audiencia.getClienteId();
+        Long parteContrariaId = request.getParteContrariaId() != null
+                ? request.getParteContrariaId() : audiencia.getParteContrariaId();
+        Cliente cliente = clienteAtivo(clienteId);
+        parteContrariaAtiva(parteContrariaId);
 
         garantirHorarioValido(dataHoraInicio, dataHoraFim);
-        audiencia.atualizar(nomeParteAutora, dataHoraInicio, dataHoraFim, sala, observacoes);
+        audiencia.atualizar(cliente.getNome(), dataHoraInicio, dataHoraFim, sala, observacoes,
+                clienteId, parteContrariaId);
         AgendaDeAudiencias.de(audiencias.porSalaAtivas(sala)).garantirSemConflito(audiencia);
         return converterParaResponse(audiencias.salvar(audiencia));
     }
@@ -123,6 +148,7 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
         if (audiencia.isAtiva()) {
             throw new IllegalArgumentException("Audiência já está ativa");
         }
+        AgendaDeAudiencias.de(audiencias.porSalaAtivas(audiencia.getSala())).garantirSemConflito(audiencia);
         audiencia.reativar();
         audiencias.salvar(audiencia);
     }
@@ -167,6 +193,25 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
         bloqueiosAgenda.bloquearAgenda();
     }
 
+    private Cliente clienteAtivo(Long id) {
+        if (id == null) {
+            throw new IllegalArgumentException("Cliente é obrigatório");
+        }
+        return clientes.porId(id)
+                .filter(Cliente::isAtivo)
+                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado ou inativo: " + id));
+    }
+
+    private ParteContraria parteContrariaAtiva(Long id) {
+        if (id == null) {
+            throw new IllegalArgumentException("Parte contrária é obrigatória");
+        }
+        return partesContrarias.porId(id)
+                .filter(ParteContraria::isAtiva)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Parte contrária não encontrada ou inativa: " + id));
+    }
+
     private AudienciaResponse converterParaResponse(Audiencia audiencia) {
         return new AudienciaResponse(
                 audiencia.getId(),
@@ -178,6 +223,8 @@ public class AgendaDeAudienciasAppService implements AgendaDeAudienciasUseCase {
                 audiencia.getObservacoes(),
                 audiencia.isAtiva(),
                 audiencia.getCriadaEm(),
-                audiencia.getAtualizadaEm());
+                audiencia.getAtualizadaEm(),
+                audiencia.getClienteId(),
+                audiencia.getParteContrariaId());
     }
 }

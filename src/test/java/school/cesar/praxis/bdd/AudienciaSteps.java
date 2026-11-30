@@ -7,9 +7,14 @@ import io.cucumber.java.pt.Então;
 import io.cucumber.datatable.DataTable;
 import org.springframework.beans.factory.annotation.Autowired;
 import school.cesar.praxis.application.dto.AudienciaResponse;
+import school.cesar.praxis.application.dto.CriarClienteRequest;
 import school.cesar.praxis.application.dto.CriarAudienciaRequest;
+import school.cesar.praxis.application.dto.CriarParteContrariaRequest;
 import school.cesar.praxis.application.port.in.AgendaDeAudienciasUseCase;
+import school.cesar.praxis.application.port.in.ClienteUseCase;
+import school.cesar.praxis.application.port.in.ParteContrariaUseCase;
 import school.cesar.praxis.domain.agenda.ConflitoDEAudienciaException;
+import school.cesar.praxis.domain.compartilhado.TipoPessoa;
 import school.cesar.praxis.infrastructure.persistence.repository.AudienciaJpaRepository;
 
 import java.time.LocalDateTime;
@@ -27,6 +32,10 @@ public class AudienciaSteps {
 
     @Autowired
     private AgendaDeAudienciasUseCase agendaUseCase;
+    @Autowired
+    private ClienteUseCase clientes;
+    @Autowired
+    private ParteContrariaUseCase partesContrarias;
     @Autowired
     private AudienciaJpaRepository audiencias;
 
@@ -317,7 +326,8 @@ public class AudienciaSteps {
         CriarAudienciaRequest request = new CriarAudienciaRequest();
         
         request.setNumeroProcesso(dados.get("numeroProcesso"));
-        request.setNomeParteAutora(dados.get("nomeParteAutora"));
+        request.setClienteId(clienteDeTeste());
+        request.setParteContrariaId(parteContrariaDeTeste());
         
         if (dados.containsKey("dataHoraInicio")) {
             request.setDataHoraInicio(LocalDateTime.parse(dados.get("dataHoraInicio"), FORMATTER));
@@ -331,5 +341,23 @@ public class AudienciaSteps {
         request.setObservacoes(dados.get("observacoes"));
         
         return request;
+    }
+
+    private Long clienteDeTeste() {
+        return clientes.listarClientes().stream()
+                .filter(cliente -> cliente.getCpfOuCnpj().equals("12.345.678/0001-90"))
+                .map(cliente -> cliente.getId())
+                .findFirst()
+                .orElseGet(() -> clientes.criarCliente(new CriarClienteRequest(
+                        "Cliente BDD", "12.345.678/0001-90", TipoPessoa.JURIDICA)).getId());
+    }
+
+    private Long parteContrariaDeTeste() {
+        return partesContrarias.listarPartesContrarias().stream()
+                .filter(parte -> parte.getCpfOuCnpj().equals("98.765.432/0001-10"))
+                .map(parte -> parte.getId())
+                .findFirst()
+                .orElseGet(() -> partesContrarias.criarParteContraria(new CriarParteContrariaRequest(
+                        "Parte contrária BDD", "98.765.432/0001-10", TipoPessoa.JURIDICA)).getId());
     }
 }

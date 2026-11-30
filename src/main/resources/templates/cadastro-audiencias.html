@@ -21,7 +21,20 @@
       <input type="hidden" name="_csrf" th:value="${csrf}">
       <div class="linha">
         <label>Processo<input disabled th:value="${audienciaEdicao.numeroProcesso}"></label>
-        <label>Parte autora<input name="nomeParteAutora" required th:value="${audienciaEdicao.nomeParteAutora}"></label>
+        <label>Cliente
+          <select name="clienteId" required>
+            <option value="" disabled th:selected="${audienciaEdicao.clienteId == null}">Selecione um cliente</option>
+            <option th:each="cliente : ${clientes}" th:value="${cliente.id}" th:text="${cliente.nome}"
+                    th:selected="${audienciaEdicao.clienteId == cliente.id}"></option>
+          </select>
+        </label>
+        <label>Parte contrária
+          <select name="parteContrariaId" required>
+            <option value="" disabled th:selected="${audienciaEdicao.parteContrariaId == null}">Selecione uma parte contrária</option>
+            <option th:each="parte : ${partesContrarias}" th:value="${parte.id}" th:text="${parte.nome}"
+                    th:selected="${audienciaEdicao.parteContrariaId == parte.id}"></option>
+          </select>
+        </label>
         <label>Sala<input name="sala" required th:value="${audienciaEdicao.sala}"></label>
       </div>
       <div class="linha">
@@ -48,7 +61,18 @@
       <input type="hidden" name="_csrf" th:value="${csrf}">
       <div class="linha">
         <label>Número do processo<input name="numeroProcesso" required></label>
-        <label>Parte autora<input name="nomeParteAutora" required></label>
+        <label>Cliente
+          <select name="clienteId" required>
+            <option value="" selected disabled>Selecione um cliente</option>
+            <option th:each="cliente : ${clientes}" th:value="${cliente.id}" th:text="${cliente.nome}"></option>
+          </select>
+        </label>
+        <label>Parte contrária
+          <select name="parteContrariaId" required>
+            <option value="" selected disabled>Selecione uma parte contrária</option>
+            <option th:each="parte : ${partesContrarias}" th:value="${parte.id}" th:text="${parte.nome}"></option>
+          </select>
+        </label>
         <label>Sala<input name="sala" required></label>
       </div>
       <div class="linha">
@@ -58,18 +82,36 @@
       <label>Observações<textarea name="observacoes" rows="3"></textarea></label>
       <div><button type="submit">Agendar audiência</button></div>
     </form>
+    <p class="apoio" th:if="${#lists.isEmpty(clientes) or #lists.isEmpty(partesContrarias)}">
+      Para agendar, cadastre ao menos um cliente e uma parte contrária em
+      <a th:href="@{/painel/cadastros/clientes}">Clientes</a> e
+      <a th:href="@{/painel/cadastros/partes-contrarias}">Partes contrárias</a>.
+    </p>
   </section>
 
   <section class="cartao">
-    <h2>Audiências cadastradas</h2>
+    <div class="cartao-cabecalho">
+      <h2>Audiências cadastradas</h2>
+      <form class="linha" method="get" th:action="@{/painel/cadastros/audiencias}">
+        <label>Data inicial
+          <input type="date" name="dataInicio" th:value="${dataInicio}">
+        </label>
+        <label>Data final
+          <input type="date" name="dataFim" th:value="${dataFim}">
+        </label>
+        <button type="submit">Consultar agenda</button>
+        <a class="botao secundario" th:href="@{/painel/cadastros/audiencias}">Limpar</a>
+      </form>
+    </div>
     <p class="apoio">Cancelar preserva o histórico; audiências canceladas podem ser reativadas. Não é permitido sobrepor audiências na mesma sala.</p>
     <div class="tabela">
       <table>
-        <thead><tr><th>Processo</th><th>Parte autora</th><th>Início</th><th>Fim</th><th>Sala</th><th>Situação</th><th>Ações</th></tr></thead>
+        <thead><tr><th>Processo</th><th>Cliente</th><th>Parte contrária</th><th>Início</th><th>Fim</th><th>Sala</th><th>Situação</th><th>Ações</th></tr></thead>
         <tbody>
         <tr th:each="audiencia : ${audiencias}">
           <td th:text="${audiencia.numeroProcesso}">Processo</td>
-          <td th:text="${audiencia.nomeParteAutora}">Parte autora</td>
+          <td th:text="${audiencia.clienteId == null ? 'não associado' : nomesClientes[audiencia.clienteId]}">Cliente</td>
+          <td th:text="${audiencia.parteContrariaId == null ? 'não associada' : nomesPartesContrarias[audiencia.parteContrariaId]}">Parte contrária</td>
           <td th:text="${#temporals.format(audiencia.dataHoraInicio, 'dd/MM/yyyy HH:mm')}">Início</td>
           <td th:text="${#temporals.format(audiencia.dataHoraFim, 'dd/MM/yyyy HH:mm')}">Fim</td>
           <td th:text="${audiencia.sala}">Sala</td>
@@ -82,7 +124,7 @@
                th:href="@{/painel/cadastros/audiencias(editar=${audiencia.id})}">Editar</a>
             <form th:if="${audiencia.ativa}" method="post"
                   th:action="@{'/painel/cadastros/audiencias/' + ${audiencia.id} + '/cancelar'}"
-                  th:attr="data-confirmar='Cancelar a audiência de ' + ${audiencia.nomeParteAutora} + '?'">
+                  th:attr="data-confirmar='Cancelar a audiência do processo ' + ${audiencia.numeroProcesso} + '?'">
               <input type="hidden" name="_csrf" th:value="${csrf}">
               <button class="perigo pequeno" type="submit">Cancelar</button>
             </form>
@@ -93,7 +135,7 @@
             </form>
           </td>
         </tr>
-        <tr th:if="${#lists.isEmpty(audiencias)}"><td colspan="7" class="vazio">Nenhuma audiência cadastrada.</td></tr>
+        <tr th:if="${#lists.isEmpty(audiencias)}"><td colspan="8" class="vazio">Nenhuma audiência cadastrada para o período.</td></tr>
         </tbody>
       </table>
     </div>

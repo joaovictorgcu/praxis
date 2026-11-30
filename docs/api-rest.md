@@ -70,7 +70,7 @@ GET  /api/auditoria?processo=&oab=&resultado=&de=&ate=
                                                 negação (chefe)
 ```
 
-Existem ainda `/api/clientes`, `/api/partes-contrarias` e `/api/audiencias`. Clientes, partes contrárias e audiências também podem ser gerenciados manualmente pelo chefe nas telas do painel descritas abaixo.
+Existem ainda `/api/clientes`, `/api/partes-contrarias` e `/api/audiencias`. Para criar ou alterar uma audiência, envie `clienteId` e `parteContrariaId` referentes a cadastros existentes e ativos; as listas desses cadastros podem ser consultadas pelos respectivos endpoints. Registros antigos de audiência sem essas associações continuam legíveis. Clientes, partes contrárias e audiências também podem ser gerenciados manualmente pelo chefe nas telas do painel descritas abaixo.
 
 **Leitura é aberta; mutação exige a sessão do painel; download de peça/anexo exige sessão mesmo sendo GET.** `GET`, `HEAD`, `OPTIONS` e `TRACE` em `/api/**` passam sem autenticar, com uma exceção: `GET /api/documentos/{id}` e `GET /api/anexos/{id}` (a leitura protegida pelo Proxy) exigem sessão e respondem `401` sem ela — ver abaixo o porquê. Todo `POST`, `PUT`, `PATCH` e `DELETE` passa pelo `SessaoApiInterceptor`: sem sessão é `401`, sem o token CSRF (parâmetro `_csrf` ou cabeçalho `X-CSRF-Token`) é `403`, senha provisória é `403` e ação de chefe pedida por advogado é `403`. A recusa sai como `{"erro": ...}` — nunca um redirect para `/login`, que um script leria como sucesso.
 
@@ -114,7 +114,8 @@ GET  /painel/admin                 administração (chefe): panorama dos cadastr
 GET  /painel/cadastros/clientes    cadastro de clientes (chefe): criar, editar, desativar e reativar
 GET  /painel/cadastros/partes-contrarias
                                    cadastro de partes contrárias (chefe): criar, editar, desativar e reativar
-GET  /painel/cadastros/audiencias  agenda de audiências (chefe): agendar, editar, cancelar e reativar
+GET  /painel/cadastros/audiencias  agenda de audiências (chefe): selecionar cliente/parte contrária cadastrados,
+                                   consultar por data ou período, agendar, editar, cancelar e reativar
 ```
 
 ### Exemplos que mostram as regras funcionando

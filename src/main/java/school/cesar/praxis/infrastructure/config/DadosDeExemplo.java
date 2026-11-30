@@ -224,7 +224,7 @@ public class DadosDeExemplo implements CommandLineRunner {
      * processo referencia por nome, e que so tinham API REST.
      */
     private void entornoDoEscritorio(LocalDate hoje) {
-        clientes.criarCliente(cliente("Construtora Alfa Ltda.", "12.345.678/0001-90",
+        var clienteAudiencia = clientes.criarCliente(cliente("Construtora Alfa Ltda.", "12.345.678/0001-90",
                 TipoPessoa.JURIDICA,
                 "contato@alfa.com.br", "(81) 3333-1010", "Recife"));
         clientes.criarCliente(cliente("Helena Barros", "123.456.789-09",
@@ -236,15 +236,16 @@ public class DadosDeExemplo implements CommandLineRunner {
                 TipoPessoa.JURIDICA);
         parte.setCidade("Recife");
         parte.setEstado("PE");
-        partesContrarias.criarParteContraria(parte);
+        var parteContrariaAudiencia = partesContrarias.criarParteContraria(parte);
 
         CriarAudienciaRequest audiencia = new CriarAudienciaRequest();
         audiencia.setNumeroProcesso(PROCESSO_PUBLICO);
-        audiencia.setNomeParteAutora("Construtora Alfa Ltda.");
         audiencia.setDataHoraInicio(hoje.plusDays(22).atTime(LocalTime.of(14, 0)));
         audiencia.setDataHoraFim(hoje.plusDays(22).atTime(LocalTime.of(15, 30)));
         audiencia.setSala("Sala 3 - 2a Vara Cível");
         audiencia.setObservacoes("Audiência de conciliação");
+        audiencia.setClienteId(clienteAudiencia.getId());
+        audiencia.setParteContrariaId(parteContrariaAudiencia.getId());
         audiencias.criarAudiencia(audiencia);
 
         contratos.executar(new HonorariosUseCases.CadastrarContrato.Comando(

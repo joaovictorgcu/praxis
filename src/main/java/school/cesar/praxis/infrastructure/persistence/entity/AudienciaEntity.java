@@ -19,6 +19,12 @@ public class AudienciaEntity {
     @Column(name = "nome_parte_autora", nullable = false)
     private String nomeParteAutora;
 
+    @Column(name = "cliente_id")
+    private Long clienteId;
+
+    @Column(name = "parte_contraria_id")
+    private Long parteContrariaId;
+
     @Column(name = "data_hora_inicio", nullable = false)
     private LocalDateTime dataHoraInicio;
 
@@ -48,6 +54,12 @@ public class AudienciaEntity {
 
     public String getNomeParteAutora() { return nomeParteAutora; }
     public void setNomeParteAutora(String nomeParteAutora) { this.nomeParteAutora = nomeParteAutora; }
+
+    public Long getClienteId() { return clienteId; }
+    public void setClienteId(Long clienteId) { this.clienteId = clienteId; }
+
+    public Long getParteContrariaId() { return parteContrariaId; }
+    public void setParteContrariaId(Long parteContrariaId) { this.parteContrariaId = parteContrariaId; }
 
     public LocalDateTime getDataHoraInicio() { return dataHoraInicio; }
     public void setDataHoraInicio(LocalDateTime dataHoraInicio) { this.dataHoraInicio = dataHoraInicio; }
