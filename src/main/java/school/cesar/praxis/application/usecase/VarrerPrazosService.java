@@ -38,6 +38,8 @@ import java.util.Map;
 @Service
 public class VarrerPrazosService implements PrazosUseCases.VarrerPrazos, PrazosUseCases.ListarVarreduras {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(VarrerPrazosService.class);
+
     /** Quem aparece como solicitante quando o agendador dispara a varredura. */
     static final String AGENDADOR = "agendador diário";
 
@@ -69,9 +71,12 @@ public class VarrerPrazosService implements PrazosUseCases.VarrerPrazos, PrazosU
             throw new IllegalArgumentException("a varredura exige data de referência e origem");
         }
         LocalDateTime inicio = relogio.agora();
+        long t0 = System.nanoTime();
         List<Prazo> emAberto = prazos.emAberto();
         feriados.vigentes();
+        long t1 = System.nanoTime();
         List<AlertaPrazo> alertas = motor.avaliarTodos(emAberto, comando.dataReferencia());
+        long t2 = System.nanoTime();
 
         // O motor marcou os niveis alertados nos agregados; persistimos so os que
         // alertaram nesta varredura (os demais nao mudaram).
@@ -96,6 +101,13 @@ public class VarrerPrazosService implements PrazosUseCases.VarrerPrazos, PrazosU
                 emAberto.size(),
                 alertas.size(),
                 comando.solicitante()));
+        long t3 = System.nanoTime();
+        // Uma linha por varredura com o tempo de cada fase: e o que mostra, no
+        // ambiente distribuido, se o gargalo e o banco (carregar/gravar) ou a CPU.
+        log.info(String.format(java.util.Locale.ROOT,
+                "varredura: prazos=%d alertas=%d carregar_ms=%.1f avaliar_ms=%.1f gravar_ms=%.1f total_ms=%.1f",
+                emAberto.size(), alertas.size(),
+                (t1 - t0) / 1e6, (t2 - t1) / 1e6, (t3 - t2) / 1e6, (t3 - t0) / 1e6));
         return new Resultado(execucao, alertas);
     }
 

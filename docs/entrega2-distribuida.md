@@ -1,188 +1,280 @@
-# Entrega 2 - Sistema Distribuido
+# Entrega 2 - Sistema distribuído
+
+Relatório da Parte 2: arquitetura distribuída, comunicação assíncrona,
+paralelismo, benchmark, consistência e tolerância a falhas. Cada seção diz
+**onde está no código**, **como se reproduz** e **o que foi medido**.
+
+| Requisito | Onde | Como provar |
+|---|---|---|
+| 1. Arquitetura distribuída | `compose.yaml`, [diagrama](arquitetura-distribuida.svg) | `docker compose up --build -d` e `docker compose ps` |
+| 2. Comunicação assíncrona | `infrastructure/messaging`, `NotificadorEmail` | `OutboxResilienciaTest`, `scripts/demo-falha.ps1` |
+| 3. Paralelismo | `MotorDePrazos.avaliarTodos` | `BenchmarkPrazosTest`, `BenchmarkVarreduraTest` |
+| 4. Benchmark | esta página, [evidências](evidencias/) | os dois testes acima e `scripts/benchmark-distribuido.ps1` |
+| 5. Consistência | `AgendaDeAudienciasAppService`, `FeriadoRepositorioJpa` | `scripts/concorrencia-duas-instancias.ps1`, `scripts/feriado-entre-instancias.ps1` |
+| 6. Tolerância a falhas | outbox + RabbitMQ + worker | `scripts/demo-falha.ps1` (grava o log em `docs/evidencias/`) |
 
 ## Arquitetura
 
 ![Arquitetura distribuída do Praxis](arquitetura-distribuida.svg)
 
-O app trata HTTP, regras e persistencia. O worker publica o outbox e processa
-notificacoes. PostgreSQL guarda o estado de negocio e o estado transacional do
-outbox. RabbitMQ desacopla a gravação da entrega. Os serviços são separados
-porque a publicação/entrega tem ciclo de vida diferente do navegador e pode
-continuar ou reiniciar sem bloquear o app.
+| Serviço | Responsabilidade | Por que separado |
+|---|---|---|
+| **app** e **app2** | Telas, API REST e regras de negócio | Duas JVMs da mesma aplicação: a consistência tem de vir do banco, não da memória de um processo. |
+| **worker** | Publica o outbox no RabbitMQ, consome a fila, roda a varredura agendada | Ciclo de vida diferente do HTTP: pode cair ou reiniciar sem o usuário perceber. Mesmo artefato, perfil `prod,worker`, sem servidor HTTP. |
+| **postgres** | Fonte da verdade: entidades, `agenda_lock`, outbox e entregas | Estado durável e transacional; outbox e lock dependem das transações dele. |
+| **rabbitmq** | Fila durável, retry e dead-letter | Desacopla quem gera o alerta de quem o entrega. |
+
+Não viramos microsserviços: as regras de negócio continuam em um único
+artefato, e só a entrega de notificações ganhou um processo próprio. Separar
+mais (prazos, documentos, agenda) trocaria transações locais por coordenação
+distribuída sem ganho para o volume de um escritório.
 
 ## Comunicação assíncrona
 
-- outbox transacional em `notificacao_outbox`;
-- mensagens persistentes no broker;
-- publisher confirm antes de marcar a linha como publicada;
-- fila durável e retry;
-- DLX para mensagens que esgotam o retry;
-- tabela `notificacao_entrega` com chave `evento_id` para consumir exatamente
-  uma vez pela lógica de aplicação em caso de redelivery.
+Caminho de um alerta: a varredura decide o alerta → `NotificadorEmail` grava
+uma linha em `notificacao_outbox` **na mesma transação** do negócio → o worker
+publica no RabbitMQ → o consumidor grava em `notificacao_entrega`.
 
-Se o broker cair, o app continua gravando o outbox. Se o worker cair, as linhas
-pendentes continuam no PostgreSQL. Se o consumidor falhar, retry/DLX preserva
-a mensagem ou a encaminha para inspeção.
+Por que nenhuma mensagem se perde:
+
+| Ponto de falha | Garantia | Código |
+|---|---|---|
+| App grava o alerta mas o broker está fora | O app nunca fala com o broker: o evento fica no outbox, no PostgreSQL, na mesma transação do alerta | `NotificadorEmail` |
+| Worker publica mas o broker não confirma | Publisher confirm: a linha só é marcada depois do `ack`; `nack`, timeout ou mensagem sem rota (`mandatory` + `basic.return`) mantêm a linha pendente | `PublicadorNotificacoesOutbox.publicar` |
+| Broker reinicia com mensagens na fila | Exchange e fila duráveis, mensagem `PERSISTENT` | `RabbitMessagingConfiguration` |
+| Worker cai no meio da publicação | Uma transação **por evento**: só aquele evento volta a pendente | `publicarPendentes` (TransactionTemplate) |
+| Worker cai no meio do consumo | `acknowledge-mode=auto`: o ack sai só depois que o listener e a transação terminam; senão a mensagem volta para a fila | `application-worker.properties` |
+| Mensagem entregue duas vezes | Consumidor idempotente: `notificacao_entrega` tem `evento_id` como chave primária | `ConsumidorNotificacoesEmail` |
+| Consumidor falha sempre (mensagem venenosa) | Retry 3x com backoff (1 s, 2 s, 4 s) e depois dead-letter `praxis.notifications.email.dead` | `application-worker.properties`, DLX na fila |
+| Um evento problemático no outbox | Ordem `tentativas, criado_em`: o que falhou vai para o fim e não segura os demais; `tentativas` e `ultimo_erro` ficam visíveis na linha | migração `V11`, `reservarProximoPendente` |
+| Mais de um worker | `SELECT ... FOR UPDATE SKIP LOCKED`: cada worker reserva linhas diferentes; nenhum evento é publicado duas vezes em paralelo | `NotificacaoOutboxJpaRepository` |
+
+Com o broker fora, o publicador para o ciclo na primeira falha (em vez de
+somar um timeout por evento) e tenta de novo no ciclo seguinte, a cada 1 s.
+
+Teste automatizado, sem Docker (broker substituído por um dublê que cai,
+recusa ou confirma; banco real): `OutboxResilienciaTest`, 6 cenários - broker
+fora, broker volta e drena, nack, evento com falha não trava a fila, dois
+workers sem publicação duplicada, redelivery com entrega única.
 
 ## Consistência
 
-Audiências usam consistência forte. O app adquire o bloqueio pessimista da linha
-`agenda_lock` dentro da transação antes de verificar conflito e salvar. Assim,
-duas instâncias não podem executar simultaneamente o mesmo
-check-then-act. Conflitos são rejeitados pela regra de domínio e o único
-resultado visível é o da transação vencedora.
+### Audiências: consistência forte
 
-Demonstração com duas instâncias reais (`app` na 8080 e `app2` na 8081, dois
-containers e duas JVMs com o mesmo PostgreSQL):
+Duas audiências na mesma sala e horário não podem coexistir, nem por um
+instante. Toda gravação de audiência (`criar/editar/excluir/reativar`) faz
+`SELECT ... FOR UPDATE` na linha `agenda_lock` antes do check-then-act; a regra
+`garantirSemConflito` continua no domínio e o commit torna a reserva visível
+atomicamente. Como são JVMs diferentes, `synchronized` não resolveria: quem
+coordena é o PostgreSQL.
 
 ```powershell
 docker compose up --build -d
 powershell -ExecutionPolicy Bypass -File scripts\concorrencia-duas-instancias.ps1
 ```
 
-O script faz login nas duas instâncias e dispara 20 reservas simultâneas,
-alternadas entre elas, para a mesma sala e horário. Saída esperada: 1 aceita
-(201), 19 conflitos (409), e as duas instâncias listam a mesma reserva.
+20 reservas simultâneas para a mesma sala e horário, alternadas entre `app` e
+`app2`. Validação de 28/11/2026 (PostgreSQL 16): **1 aceita (201) e 19
+conflitos (409)** - 10 rejeitados na 8080, 9 na 8081 - em 379 ms, e as duas
+instâncias listaram a mesma audiência. `AgendaConsistenciaDistribuidaTest`
+cobre o mesmo cenário dentro de uma JVM (16 threads, 1 aceita).
 
-Validação feita em 28/11/2026 com `docker compose` (PostgreSQL 16): 1 aceita
-na 8081 e 19 conflitos (10 rejeitados na 8080, 9 na 8081), em 379 ms. As duas
-instâncias listaram a mesma audiência.
+O preço é a vazão de escrita: o lock é global, então reservas de salas
+diferentes também se enfileiram. O `scripts/benchmark-distribuido.ps1` mede
+isso (ver [Benchmark](#benchmark)). Lock por sala é a evolução natural.
 
-Prazos usam consistência forte no estado principal: marcos alertados e execução
-da varredura são persistidos na mesma transação. O relatório do alerta é
-assíncrono por outbox, que é entregue com eventual consistency sem perda nem
-duplicação lógica.
+### Prazos: forte no estado, eventual na notificação
 
-## Falha
+Marcos alertados e o registro da varredura são gravados na mesma transação: a
+varredura repetida não repete aviso. A notificação sai pelo outbox, com
+consistência eventual - chega segundos depois, sem perda nem duplicação.
 
-O passo a passo completo, com as consultas ao outbox, está em
-[roteiro-demonstracao.md](roteiro-demonstracao.md). Resumo dos comandos:
+### Calendário de feriados: eventual com atraso limitado (≤ 1 s)
+
+Cada instância guarda os feriados em cache, porque o calendário pergunta dia a
+dia ao contar um prazo. Na versão anterior o cache só era limpo na instância
+que gravou: um feriado cadastrado na 8080 **nunca** chegava à 8081 nem ao
+worker, e o mesmo prazo aberto nas duas instâncias vencia em datas
+diferentes. Corrigido em `FeriadoRepositorioJpa`: o cache guarda a assinatura
+da tabela (`count(*)`, `max(id)`) e a confere no banco no máximo a cada
+`praxis.feriados.cache-verificacao-ms` (1 s). Na instância que grava, vale na
+hora; nas outras, em até 1 s.
+
+Por que não forte aqui: ir ao banco a cada dia contado multiplicaria as
+consultas por dias × prazos em toda varredura, e feriado é cadastro raro, feito
+com antecedência. Um segundo de atraso não muda nenhum prazo real.
+
+- `FeriadoCacheEntreInstanciasTest`: duas instâncias do adaptador sobre o mesmo
+  banco - cadastro e remoção propagam; o intervalo limita o atraso.
+- `scripts/feriado-entre-instancias.ps1`: cadastra na 8080 e mede quanto a
+  8081 demora a enxergar (e a remoção).
+
+## Tolerância a falhas
+
+### Automatizado, com evidência gravada
 
 ```powershell
-docker compose up --build
-docker compose stop worker
-# continuar usando o app e observar o outbox; gerar ou aguardar alertas
-docker compose start worker
-docker compose logs --since=30s worker
-
-# alternativa:
-docker compose stop rabbitmq
-# o outbox não é marcado como publicado
-docker compose start rabbitmq
-docker compose logs --since=30s worker
+docker compose up --build -d
+powershell -ExecutionPolicy Bypass -File scripts\demo-falha.ps1            # worker e broker
+powershell -ExecutionPolicy Bypass -File scripts\demo-falha.ps1 -Cenario rabbitmq
 ```
+
+Para cada cenário o script derruba o serviço (`docker compose stop`), confirma
+que o app responde, gera alertas com datas simuladas, mostra os eventos
+parados no outbox (com o broker fora, também `tentativas` e `ultimo_erro`),
+religa, mede o tempo até o outbox drenar e confere `publicados = entregas`,
+sem entrega duplicada e sem publicado órfão. Tudo o que aparece na tela, mais
+os logs do worker, vai para `docs/evidencias/demo-falha-<data>.log`.
 
 ### Validação realizada (28/11/2026)
 
-Ambiente: Docker Desktop 4.100 com Engine 29.9.3 sobre WSL 2, 12 CPUs e 3,9 GB
-de memória para o Docker. Serviços `app`, `app2`, `worker`, `postgres` e
-`rabbitmq`. Os alertas foram gerados pelo botão **Rodar Varredura** do painel,
-com datas simuladas.
+Ambiente: Docker Desktop 4.100, Engine 29.9.3 sobre WSL 2, 12 CPUs e 3,9 GB
+para o Docker. Alertas gerados pelo botão **Rodar Varredura** do painel, com
+datas simuladas.
 
 | Cenário | Outbox durante a falha | Depois de religar | App durante a falha |
 |---|---|---|---|
 | Fluxo normal | 14 de 14 publicados | 14 entregas | HTTP 200 |
-| Worker parado (`docker compose stop worker`), 3 varreduras | 20 eventos: 14 publicados, **6 pendentes** | 20 publicados, 20 entregas, 0 pendentes | HTTP 200 |
-| RabbitMQ parado (`docker compose stop rabbitmq`), 4 varreduras | 27 eventos: 20 publicados, **7 pendentes**; log do worker: `falha ao publicar; evento permanece no outbox para nova tentativa` | outbox drenado cerca de 9 s após o broker ficar saudável: 27 publicados, 27 entregas | HTTP 200 |
+| Worker parado, 3 varreduras | 20 eventos: 14 publicados, **6 pendentes** | 20 publicados, 20 entregas, 0 pendentes | HTTP 200 |
+| RabbitMQ parado, 4 varreduras | 27 eventos: 20 publicados, **7 pendentes**; log: `falha ao publicar; evento permanece no outbox para nova tentativa` | drenado cerca de 9 s após o broker ficar saudável: 27 publicados, 27 entregas | HTTP 200 |
 
-Nenhum evento foi perdido e nenhum foi entregue duas vezes: ao final, o número
-de linhas em `notificacao_entrega` é igual ao número de eventos publicados.
+Nenhum evento perdido, nenhum entregue duas vezes.
 
-Evidência esperada:
-
-- o app permanece acessível;
-- `publicado_em` continua vazio enquanto o worker/broker estiver fora;
-- ao reiniciar, o worker publica as linhas pendentes;
-- redelivery não cria segunda linha em `notificacao_entrega`;
-- mensagens realmente impossíveis de processar aparecem na DLX.
+O passo a passo manual (para mostrar ao vivo) está em
+[roteiro-demonstracao.md](roteiro-demonstracao.md).
 
 ## Paralelismo
 
-`MotorDePrazos.avaliarTodos` divide lotes acima do limiar de 256 prazos entre 4
-threads. Ação pesada real: recalcular dias restantes e avaliar os marcos do
-calendário processual. O mesmo agregado não é dividido; a implementação volta
-ao caminho sequencial para manter a mutação segura.
+`MotorDePrazos.avaliarTodos` divide lotes de 256 prazos ou mais entre 4
+threads (`praxis.prazos.parallelism`). A tarefa pesada real é recalcular os
+dias restantes de cada prazo no calendário forense e avaliar os marcos de
+alerta. Cada lote é independente; o mesmo agregado nunca é dividido (com
+agregado repetido o motor volta ao caminho sequencial, para manter a mutação
+segura). Abaixo de 256 prazos o custo de coordenar as threads supera o ganho.
+
+O escritório de exemplo tem poucos prazos, então a varredura da demonstração
+roda sequencial; o ganho aparece nos benchmarks abaixo, com milhares de prazos.
 
 ## Benchmark
 
-Comando (o JaCoCo precisa estar desligado, ver abaixo):
+O JaCoCo precisa estar desligado: com o agente de cobertura ativo as threads
+disputam os mesmos contadores e a versão paralela fica de 2 a 4 vezes *mais
+lenta*.
+
+### 1. Só a CPU: `BenchmarkPrazosTest`
 
 ```powershell
 .\mvnw.cmd "-Djacoco.skip=true" "-Dtest=BenchmarkPrazosTest" test
 ```
 
-Metodologia em `BenchmarkPrazosTest`:
+- 20.000 prazos (100 próximos do alerta), 5 aquecimentos, mediana de 9
+  repetições, lote novo a cada rodada, conferência de que as duas versões
+  geram os mesmos alertas; limiar 1 para forçar o caminho paralelo.
+- Ajustável: `-Dbenchmark.prazos`, `-Dbenchmark.aquecimento`,
+  `-Dbenchmark.repeticoes`, `-Dbenchmark.threads`.
 
-- 20.000 prazos, sendo 100 próximos do alerta e 19.900 distantes;
-- 5 rodadas de aquecimento e 9 repetições medidas para cada versão;
-- lote novo criado antes de cada rodada, com o mesmo conteúdo para as duas versões;
-- mediana das 9 repetições como resultado;
-- o teste confere que as duas versões geram os mesmos alertas;
-- mede só o cálculo de domínio, sem banco nem broker;
-- o motor paralelo do benchmark usa limiar 1, para forçar o caminho paralelo.
-  Em produção o limiar é 256 (`praxis.prazos.parallel-threshold`).
-
-O tamanho e as repetições podem ser ajustados com `-Dbenchmark.prazos`,
-`-Dbenchmark.aquecimento`, `-Dbenchmark.repeticoes` e `-Dbenchmark.threads`.
-O teste imprime uma linha `BENCHMARK ambiente` com Java, sistema operacional,
-processadores, heap e se o JaCoCo estava ativo.
-
-Ambiente:
-
-| Item | Valor |
-|---|---|
-| CPU | Intel Core i5-1335U (13ª geração): 10 núcleos (2 de desempenho + 8 de eficiência), 12 threads |
-| RAM | 7,7 GB |
-| Sistema | Windows 11 Home 10.0.26200 |
-| Java | 24.0.2, Java HotSpot 64-Bit Server VM, heap máximo de 1.972 MB |
-| Execução | direto na JVM, fora de container, sem o Docker rodando |
-
-### Escalabilidade por número de threads (29/11/2026)
-
-Cada número de threads foi medido em 2 execuções separadas do comando acima,
-com `-Dbenchmark.threads=1`, `2`, `4` e `8`. Cada execução já é a mediana de 9
-repetições.
+Escalabilidade por número de threads (29/11/2026; Intel Core i5-1335U, 2
+núcleos de desempenho + 8 de eficiência, 12 threads, 7,7 GB, Windows 11,
+Java 24, na bateria; 2 execuções por linha):
 
 ![Speedup por número de threads](benchmark-threads.svg)
 
-| Threads | Sequencial (ms) | Paralela (ms) | Speedup | Eficiência (speedup ÷ threads) |
+| Threads | Sequencial (ms) | Paralela (ms) | Speedup | Eficiência |
 |---:|---:|---:|---:|---:|
 | 1 | 742,3 / 697,8 | 755,6 / 715,1 | 0,98x / 0,98x | 98% |
 | 2 | 723,6 / 700,1 | 452,5 / 449,9 | 1,60x / 1,56x | 79% |
 | 4 | 702,8 / 633,5 | 302,0 / 297,9 | 2,33x / 2,13x | 56% |
 | 8 | 721,3 / 664,6 | 243,1 / 263,9 | 2,97x / 2,52x | 34% |
 
-Valores na forma "execução 1 / execução 2". Nestas execuções o notebook estava
-**na bateria**, por isso os tempos absolutos são mais altos que os de 28/11,
-medidos na tomada (cerca de 270 ms sequencial e 130 ms com 4 threads, de 1,96x a
-2,19x em 3 execuções). O speedup, que compara as duas versões na mesma
-execução, ficou consistente entre os dois dias.
+Reprodução em outra máquina (30/11/2026; 16 processadores lógicos, Java 17,
+na tomada), 4 threads: **327,7 ms → 100,0 ms, 3,28x**
+([log](evidencias/benchmark-local-20261130.log)).
 
-**Interpretação:**
+### 2. Varredura de ponta a ponta, com banco: `BenchmarkVarreduraTest`
 
-- **Com 1 thread o custo da paralelização é cerca de 2%** (0,98x): dividir o lote
-  e juntar os resultados é barato; o que pesa é a contagem de dias.
-- **O ganho é real, mas sublinear.** Com 2 threads a eficiência já cai para 79%,
-  e com 8 para 34%. O i5-1335U tem só 2 núcleos de desempenho; a partir da
-  terceira thread o trabalho vai para núcleos de eficiência, mais lentos. Além
-  disso, a contagem cria muitos `LocalDate`, e alocação e coleta de lixo são
-  compartilhadas entre as threads.
-- **Por que o padrão é 4 threads.** Passar de 4 para 8 threads rende só mais
-  cerca de 0,5x, com o dobro de núcleos ocupados. A varredura roda no worker
-  (agendada) ou no app (manual), que também atende HTTP; 4 threads deixam CPU
-  livre para o resto. O valor é ajustável em `PRAXIS_PRAZOS_PARALLELISM`.
-- **Onde está o gargalo.** Na varredura, é a CPU na contagem de dias úteis. No
-  sistema distribuído completo, o tempo de uma varredura real também inclui
-  carregar os prazos do PostgreSQL e gravar alertas e outbox; essa parte não foi
-  medida e tende a dominar com poucos prazos.
+```powershell
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=BenchmarkVarreduraTest" test
+```
 
-**Cuidado com o JaCoCo.** Com o agente de cobertura ativo (um `mvnw test` comum),
-a versão paralela fica de 2 a 4 vezes *mais lenta* que a sequencial. O agente
-grava contadores de cobertura compartilhados por todas as threads, e essa
-disputa domina o tempo. Por isso o benchmark sempre roda com
-`-Djacoco.skip=true`.
+Roda o caso de uso `VarrerPrazosService` inteiro: carregar os prazos em
+aberto, avaliar, gravar marcos, trilha, notificações (outbox) e a execução.
+5.000 prazos (100 alertam), feriados reais do calendário, 3 aquecimentos,
+mediana de 7 repetições; cada rodada numa transação desfeita no fim, para todas
+partirem do mesmo estado. Banco H2 no mesmo processo.
 
-Com lotes pequenos, o custo de criar e coordenar as tarefas supera o ganho. Por
-isso o motor só paraleliza a partir de 256 prazos. O gargalo medido aqui é a CPU
-na contagem de prazos (`diasRestantes` e o calendário). Em um cenário distribuído
-completo, banco, rede e RabbitMQ podem passar a ser o gargalo.
+Resultado (30/11/2026; 16 processadores lógicos, Java 17):
+
+| Versão | Mediana | Carregar | Avaliar | Gravar |
+|---|---:|---:|---:|---:|
+| Sequencial | 504,5 ms | ~10-20 ms | ~485 ms | ~3 ms |
+| Paralela (4 threads) | 201,9 ms | ~20-40 ms | ~155 ms | ~3 ms |
+| **Speedup** | **2,50x** | | | |
+
+As fases vêm da linha `varredura: prazos=... carregar_ms=... avaliar_ms=...
+gravar_ms=...` que o `VarrerPrazosService` registra a cada execução
+([log completo](evidencias/benchmark-local-20261130.log)).
+
+### 3. Sistema distribuído: `scripts/benchmark-distribuido.ps1`
+
+```powershell
+docker compose up --build -d
+powershell -ExecutionPolicy Bypass -File scripts\benchmark-distribuido.ps1
+```
+
+Mede, com 1 instância (8080) e com 2 (8080 + 8081), mesma concorrência (16) e
+mesmo volume (400 pedidos, 3 repetições, mediana, 50 pedidos de aquecimento
+descartados):
+
+- **leitura** - `GET /api/prazos/agenda`;
+- **escrita** - `POST /api/audiencias`, cada pedido numa sala diferente (sem
+  conflito de regra, mas passando pelo `agenda_lock`);
+- **caminho assíncrono** - p50/p95/máximo entre `criado_em` no outbox e
+  `entregue_em`, medido no banco.
+
+Grava vazão, p50 e p95 em `docs/evidencias/benchmark-distribuido-<data>.log`.
+Na validação local do script contra uma instância (H2, fora do Docker), a
+leitura ficou em ~2.300 req/s (p50 3 ms) e a escrita em ~780 req/s (p50 11 ms);
+os números do compose saem do script, no ambiente da apresentação.
+
+### Interpretação: onde está o gargalo
+
+- **Na varredura, a CPU no calendário - não o banco.** Com banco na conta,
+  *avaliar* é ~95% do tempo sequencial; carregar 5.000 prazos custa ~12% da
+  versão paralela e gravar 100 alertas no outbox, ~1%. Por isso o paralelismo
+  rende 2,5x mesmo de ponta a ponta. O ponto quente exato é
+  `FeriadosDoForo.suspende`: para cada dia contado, percorre a lista de
+  feriados. Por isso a varredura com feriados reais (benchmark 2) é mais cara
+  por prazo que a do benchmark 1, com calendário vazio. A próxima otimização
+  seria pré-calcular os dias não úteis por ano no cache de feriados.
+- **O ganho é sublinear.** 2 threads dão 79% de eficiência e 8 dão 34%: o
+  i5-1335U tem só 2 núcleos de desempenho, e a contagem aloca muitos
+  `LocalDate` (alocação e GC são compartilhados). Ficamos em 4 threads: de 4
+  para 8 rende só ~0,5x a mais com o dobro de núcleos, e o app também atende
+  HTTP.
+- **No PostgreSQL de verdade, carregar cresce** (rede e serialização entre
+  containers), e a parte sequencial da varredura aumenta - a lei de Amdahl diz
+  que o speedup de ponta a ponta cai junto. A linha `varredura:` no log do
+  `app` e do `worker` mostra essa divisão no ambiente distribuído.
+- **Na escrita de audiência, o gargalo é o lock global, por decisão.** A
+  segunda instância não deve aumentar a vazão de reservas, porque todas passam
+  pelo mesmo `agenda_lock`; é o custo explícito da consistência forte. Leitura
+  não pega lock e deve escalar até o PostgreSQL virar o limite.
+- **No caminho assíncrono, o piso é o polling.** O outbox é lido a cada 1 s
+  (`praxis.outbox.poll-interval-ms`), então a latência criado → entregue fica
+  na casa de 1 s. Dá para baixar o intervalo, trocando latência por consultas.
+
+## Testes da Entrega 2
+
+```powershell
+.\mvnw.cmd "-Djacoco.skip=true" "-Dtest=MotorDePrazosParaleloTest,BenchmarkPrazosTest,BenchmarkVarreduraTest,AgendaConsistenciaDistribuidaTest,OutboxResilienciaTest,FeriadoCacheEntreInstanciasTest,MigracaoFlywayTest" test
+```
+
+| Teste | Prova |
+|---|---|
+| `MotorDePrazosParaleloTest` | paralelo e sequencial geram os mesmos alertas |
+| `BenchmarkPrazosTest` | ganho do paralelismo só na CPU |
+| `BenchmarkVarreduraTest` | ganho de ponta a ponta, com banco, e a divisão por fase |
+| `AgendaConsistenciaDistribuidaTest` | 16 reservas simultâneas, 1 aceita |
+| `OutboxResilienciaTest` | broker fora/volta, nack, fila não trava, 2 workers sem duplicar, redelivery idempotente |
+| `FeriadoCacheEntreInstanciasTest` | feriado gravado numa instância vale na outra |
+| `MigracaoFlywayTest` | migrações V1-V11 aplicadas e validadas pelo Hibernate |

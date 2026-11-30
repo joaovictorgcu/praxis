@@ -34,6 +34,15 @@ public class NotificacaoOutboxEntity {
     @Column(name = "publicado_em")
     private LocalDateTime publicadoEm;
 
+    @Column(nullable = false)
+    private int tentativas;
+
+    @Column(name = "ultima_tentativa_em")
+    private LocalDateTime ultimaTentativaEm;
+
+    @Column(name = "ultimo_erro", length = 500)
+    private String ultimoErro;
+
     public String getId() {
         return id;
     }
@@ -78,7 +87,29 @@ public class NotificacaoOutboxEntity {
         return publicadoEm;
     }
 
+    public int getTentativas() {
+        return tentativas;
+    }
+
+    public LocalDateTime getUltimaTentativaEm() {
+        return ultimaTentativaEm;
+    }
+
+    public String getUltimoErro() {
+        return ultimoErro;
+    }
+
     public void marcarPublicado(LocalDateTime quando) {
+        this.tentativas++;
+        this.ultimaTentativaEm = quando;
         this.publicadoEm = quando;
+        this.ultimoErro = null;
+    }
+
+    /** A linha continua pendente; so registra a tentativa e o motivo. */
+    public void registrarFalha(LocalDateTime quando, String erro) {
+        this.tentativas++;
+        this.ultimaTentativaEm = quando;
+        this.ultimoErro = erro == null ? null : erro.length() > 500 ? erro.substring(0, 500) : erro;
     }
 }

@@ -10,6 +10,7 @@ import school.cesar.praxis.infrastructure.persistence.entity.EntregaNotificacaoE
 import school.cesar.praxis.infrastructure.persistence.repository.EntregaNotificacaoJpaRepository;
 import school.cesar.praxis.infrastructure.persistence.repository.NotificacaoOutboxJpaRepository;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Component
@@ -37,13 +38,18 @@ public class ConsumidorNotificacoesEmail {
 
         var evento = outbox.findById(eventoId)
                 .orElseThrow(() -> new IllegalStateException("evento ausente no outbox: " + eventoId));
+        LocalDateTime agora = LocalDateTime.now();
+        // Dois consumidores com a mesma redelivery: o segundo bate na PK de
+        // evento_id no commit, a transacao volta, o retry roda de novo e cai no
+        // existsById acima. A chave primaria e a garantia; o if e so o atalho.
         entregas.save(new EntregaNotificacaoEntity(
                 evento.getId(),
                 evento.getDestinatario(),
                 evento.getAssunto(),
                 evento.getNumeroProcesso(),
-                LocalDateTime.now()));
-        log.info("[e-mail simulado] entregue: evento={} para={} assunto={}",
-                eventoId, evento.getDestinatario(), evento.getAssunto());
+                agora));
+        log.info("[e-mail simulado] entregue: evento={} para={} assunto={} latencia_ms={}",
+                eventoId, evento.getDestinatario(), evento.getAssunto(),
+                Duration.between(evento.getCriadoEm(), agora).toMillis());
     }
 }

@@ -474,3 +474,58 @@ propôs alterações; eu revisei cada mudança antes do commit `e5d8a27`.
 Acompanhei a execução de cada validação no Docker (duas instâncias, queda do
 worker, queda do RabbitMQ) e conferi os resultados no banco antes de aceitar os
 números no README.
+
+### Revisão de requisitos e robustez da Entrega 2 — João Victor Uchôa
+
+Ferramenta: Claude Code (modelo Claude Opus), no terminal, com acesso ao
+repositório. A IA leu o código, rodou testes e scripts e propôs as alterações;
+revisei o diff antes do commit.
+
+#### Prompts relevantes
+
+1. "Clone e rode o github.com/joaovictorgcu/praxis": subir o projeto do zero
+   numa máquina limpa, seguindo só o README.
+2. "Sobre o praxis, veja se atende aos requisitos da segunda entrega:" seguido
+   do enunciado completo da Parte 2 (os seis requisitos e os três entregáveis).
+3. "O que falta, resolva e deixe mais robusto."
+
+#### O que a IA encontrou e foi aceito
+
+| Problema encontrado | Causa | Correção aceita |
+|---|---|---|
+| Feriado cadastrado numa instância nunca valia nas outras (`app2`, `worker`) | O cache de feriados só era invalidado na JVM que gravou | Cache confere a assinatura da tabela (`count`, `max(id)`) a cada 1 s; `FeriadoCacheEntreInstanciasTest` e `scripts/feriado-entre-instancias.ps1` |
+| Benchmark só media CPU; o gargalo com banco era suposição no relatório | Faltava medir a varredura inteira | `BenchmarkVarreduraTest` (2,50x de ponta a ponta, avaliar ~95% do tempo) e log `varredura:` com o tempo de cada fase |
+| Sem benchmark do sistema distribuído | Nenhuma medida de 1 x 2 instâncias nem do caminho assíncrono | `scripts/benchmark-distribuido.ps1` (vazão/latência de leitura e escrita, latência outbox → entrega) |
+| Teste de falha sem log da execução no repositório, como pede o enunciado | A validação foi manual e só a tabela ficou | `scripts/demo-falha.ps1`, que grava tela e logs do worker em `docs/evidencias/` |
+| Publicador: uma transação para o lote inteiro e 5 s de timeout por evento com o broker fora | `@Transactional` no método do ciclo | Uma transação por evento, para na primeira falha, `tentativas` e `ultimo_erro` na linha (migração V11) |
+| Dois workers publicariam o mesmo evento | Leitura do outbox sem lock | `FOR UPDATE SKIP LOCKED`; teste com 2 workers e 40 eventos sem duplicata |
+| Sem teste automatizado da tolerância a falhas | Só existia a demonstração manual com Docker | `OutboxResilienciaTest` (6 cenários, sem Docker) |
+| `docs/limitacoes.md` desatualizado | Ainda descrevia o e-mail "em log e memória" | Atualizado, com o que ainda é por instância (sessão, freio de login) |
+
+#### Sugestões rejeitadas ou adiadas
+
+- **Ler os feriados do banco a cada consulta (consistência forte):**
+  rejeitado. O calendário pergunta dia a dia; multiplicaria as consultas por
+  dias × prazos em toda varredura. Um segundo de atraso não muda prazo real.
+- **Tabela de versão para o cache de feriados:** rejeitado. A assinatura
+  `count/max(id)` detecta inclusão e remoção sem migração nova, porque o
+  cadastro não tem edição e o id não é reutilizado.
+- **Otimizar `FeriadosDoForo` (pré-calcular os dias não úteis):** adiado. É o
+  ponto quente que o benchmark mostrou, mas mudaria o perfil medido e não era
+  requisito; ficou registrado como próxima otimização.
+- **RabbitMQ embutido ou Testcontainers nos testes:** rejeitado. A máquina não
+  tinha Docker; o teste usa um dublê do broker com o banco real, e a prova com
+  o broker de verdade fica nos scripts sobre o compose.
+- **Balanceador (nginx) com failover entre `app` e `app2`:** adiado. Sem sessão
+  compartilhada, o failover derrubaria o login; registrado em limitações.
+
+#### Verificação humana
+
+Os testes novos e os antigos da Entrega 2 rodaram e passaram nesta máquina
+(Java 17), e os números do `BenchmarkVarreduraTest` e do `BenchmarkPrazosTest`
+citados no relatório estão em `docs/evidencias/benchmark-local-20261130.log`.
+A parte HTTP dos scripts foi exercitada contra uma instância local. Os scripts
+que dependem do Docker (`demo-falha`, `benchmark-distribuido`,
+`feriado-entre-instancias`) não foram executados nesta máquina, que não tem
+Docker: os números deles saem da execução no ambiente da apresentação, e
+nenhum foi inventado no relatório.
