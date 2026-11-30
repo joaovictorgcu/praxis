@@ -90,16 +90,30 @@ foreach ($base in $Instancias) {
 }
 
 $cadastros = $clientes[0].Cliente
-$clienteDisponivel = @($cadastros.GetStringAsync("/api/clientes").Result | ConvertFrom-Json) |
-    Where-Object { $_.ativo } | Select-Object -First 1
-$parteDisponivel = @($cadastros.GetStringAsync("/api/partes-contrarias").Result | ConvertFrom-Json) |
-    Where-Object { $_.ativa } | Select-Object -First 1
+$clientesCadastrados = ConvertFrom-Json -InputObject $cadastros.GetStringAsync("/api/clientes").Result
+$partesCadastradas = ConvertFrom-Json -InputObject $cadastros.GetStringAsync("/api/partes-contrarias").Result
+$clienteDisponivel = $null
+foreach ($cliente in $clientesCadastrados) {
+    if ($cliente.ativo) {
+        $clienteDisponivel = $cliente
+        break
+    }
+}
+$parteDisponivel = $null
+foreach ($parte in $partesCadastradas) {
+    if ($parte.ativa) {
+        $parteDisponivel = $parte
+        break
+    }
+}
 if ($null -eq $clienteDisponivel) {
     throw "Nenhum cliente ativo cadastrado; cadastre um cliente antes da demonstracao."
 }
 if ($null -eq $parteDisponivel) {
     throw "Nenhuma parte contraria ativa cadastrada; cadastre uma parte antes da demonstracao."
 }
+$clienteId = [long] $clienteDisponivel.id
+$parteContrariaId = [long] $parteDisponivel.id
 
 $execucao = [guid]::NewGuid().ToString().Substring(0, 8)
 $sala = "Sala Demo $execucao"
@@ -114,8 +128,8 @@ for ($i = 0; $i -lt $Tentativas; $i++) {
     $alvo = $clientes[$i % $clientes.Count]
     $corpo = @{
         numeroProcesso   = "DEMO-$execucao-$i"
-        clienteId        = $clienteDisponivel.id
-        parteContrariaId = $parteDisponivel.id
+        clienteId        = $clienteId
+        parteContrariaId = $parteContrariaId
         dataHoraInicio   = $inicio.ToString("yyyy-MM-dd'T'HH:mm:ss")
         dataHoraFim      = $fim.ToString("yyyy-MM-dd'T'HH:mm:ss")
         sala             = $sala
