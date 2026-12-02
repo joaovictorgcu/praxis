@@ -118,6 +118,6 @@ class ModeloHttpTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Acordo de R$ 12.500,00")))
                 .andExpect(content().string(containsString("INSTRUMENTO PARTICULAR DE ACORDO")))
-                .andExpect(content().string(not(containsString("EXCELENTISSIMO"))));
+                .andExpect(content().string(not(containsString("EXCELENTÍSSIMO"))));
     }
 }

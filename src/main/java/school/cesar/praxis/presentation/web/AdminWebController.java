@@ -6,7 +6,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import school.cesar.praxis.application.port.in.AdministracaoUseCases;
-import school.cesar.praxis.infrastructure.notificacao.NotificadorPainel;
+import school.cesar.praxis.domain.notificacao.MuralDeAvisos;
 import school.cesar.praxis.presentation.web.seguranca.SomenteChefe;
 
 import java.lang.management.ManagementFactory;
@@ -26,11 +26,11 @@ import java.util.List;
 public class AdminWebController {
 
     private final AdministracaoUseCases.ConsultarPanorama panorama;
-    private final NotificadorPainel avisos;
+    private final MuralDeAvisos avisos;
     private final Environment ambiente;
 
     public AdminWebController(AdministracaoUseCases.ConsultarPanorama panorama,
-                              NotificadorPainel avisos,
+                              MuralDeAvisos avisos,
                               Environment ambiente) {
         this.panorama = panorama;
         this.avisos = avisos;

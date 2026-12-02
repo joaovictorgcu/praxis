@@ -2,47 +2,52 @@ package school.cesar.praxis.presentation.web;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
-import school.cesar.praxis.application.port.in.ClienteUseCase;
 import school.cesar.praxis.application.port.in.DocumentosUseCases;
+import school.cesar.praxis.application.port.in.DocumentosUseCases.ListarPecasCompiladas.PecaCompilada;
 import school.cesar.praxis.application.port.in.ModelosUseCases;
-import school.cesar.praxis.application.port.in.PrazosUseCases;
-import school.cesar.praxis.application.port.in.ProcessosUseCases;
 import school.cesar.praxis.domain.compartilhado.ProxyDeAcesso;
+import school.cesar.praxis.domain.documento.CampoDaPeca;
 import school.cesar.praxis.domain.documento.DocumentoGerado;
 import school.cesar.praxis.domain.documento.TipoDocumento;
-import school.cesar.praxis.domain.prazo.OrigemVarredura;
-import school.cesar.praxis.domain.processo.Processo;
-import school.cesar.praxis.infrastructure.notificacao.NotificadorPainel;
 import school.cesar.praxis.presentation.web.seguranca.SomenteChefe;
 import school.cesar.praxis.presentation.web.seguranca.UsuarioLogado;
 
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.function.Supplier;
 
 /**
- * Camada de apresentacao web (Thymeleaf): agenda de prazos, avisos do dia,
- * geracao de pecas e fluxo de aprovacao. Nao contem regra - so traduz
- * formulario em caso de uso.
+ * Telas de pecas ({@code /painel/documentos}): geracao por template, ficha da
+ * peca, texto versionado e fluxo de aprovacao. Nao contem regra - traduz
+ * formulario em caso de uso, e o que a tela mostra ou esconde ela pergunta ao
+ * agregado ({@link DocumentoGerado#admiteEdicao()},
+ * {@link DocumentoGerado#podeSerExcluidoPor(String, boolean)}).
  *
- * <p>A OAB do solicitante nao e mais digitada: vem do {@link UsuarioLogado}
- * da sessao. Assim o Proxy de segredo de justica confere quem realmente esta
+ * <p>Os campos do formulario de geracao nao estao escritos aqui: vem de
+ * {@link DocumentosUseCases.ListarPecasCompiladas}, que le o que cada gerador
+ * declara. Peca nova com campo novo aparece na tela sem tocar neste arquivo.
+ *
+ * <p>A OAB do solicitante nao e digitada: vem do {@link UsuarioLogado} da
+ * sessao. Assim o Proxy de segredo de justica confere quem realmente esta
  * logado, e nao uma OAB informada a mao.
  */
 @Controller
 @RequestMapping("/painel")
-public class PainelWebController {
+public class DocumentoWebController {
 
-    private final PrazosUseCases.ConsultarAgenda agenda;
-    private final PrazosUseCases.VarrerPrazos varredura;
-    private final PrazosUseCases.ListarVarreduras listarVarreduras;
+    /** Prefixo dos inputs dos campos livres da peca: {@code campo_fatos}, {@code campo_valorDivida}. */
+    private static final String PREFIXO_CAMPO = "campo_";
+
     private final DocumentosUseCases.GerarDocumento gerar;
+    private final DocumentosUseCases.ListarPecasCompiladas pecasCompiladas;
+    private final DocumentosUseCases.ConsultarCamposDeGeracao camposDeGeracao;
     private final DocumentosUseCases.ListarDocumentos listar;
     private final DocumentosUseCases.BaixarDocumento baixar;
     private final DocumentosUseCases.EnviarDocumentoParaRevisao enviarParaRevisao;
@@ -57,38 +62,27 @@ public class PainelWebController {
     private final DocumentosUseCases.ExcluirDocumento excluir;
     private final DocumentosUseCases.ConsultarVersoes versoes;
     private final ModelosUseCases.ListarModelos listarModelos;
-    private final ProcessosUseCases.ListarProcessos listarProcessos;
-    private final ClienteUseCase clientes;
-    private final NotificadorPainel painel;
 
-    /** Prefixo dos inputs gerados pela tela para os marcadores do modelo. */
-    private static final String PREFIXO_CAMPO = "campo_";
-
-    public PainelWebController(PrazosUseCases.ConsultarAgenda agenda,
-                               PrazosUseCases.VarrerPrazos varredura,
-                               PrazosUseCases.ListarVarreduras listarVarreduras,
-                               DocumentosUseCases.GerarDocumento gerar,
-                               DocumentosUseCases.ListarDocumentos listar,
-                               DocumentosUseCases.BaixarDocumento baixar,
-                               DocumentosUseCases.EnviarDocumentoParaRevisao enviarParaRevisao,
-                               DocumentosUseCases.AprovarDocumento aprovar,
-                               DocumentosUseCases.RejeitarDocumento rejeitar,
-                               DocumentosUseCases.DesfazerDecisaoDocumento desfazer,
-                               DocumentosUseCases.ProtocolarDocumento protocolar,
-                               DocumentosUseCases.HabilitarOab habilitarOab,
-                               DocumentosUseCases.EditarDocumento editar,
-                               DocumentosUseCases.RegenerarDocumento regenerar,
-                               DocumentosUseCases.RestaurarVersao restaurar,
-                               DocumentosUseCases.ExcluirDocumento excluir,
-                               DocumentosUseCases.ConsultarVersoes versoes,
-                               ModelosUseCases.ListarModelos listarModelos,
-                               ProcessosUseCases.ListarProcessos listarProcessos,
-                               ClienteUseCase clientes,
-                               NotificadorPainel painel) {
-        this.agenda = agenda;
-        this.varredura = varredura;
-        this.listarVarreduras = listarVarreduras;
+    public DocumentoWebController(DocumentosUseCases.GerarDocumento gerar,
+                                  DocumentosUseCases.ListarPecasCompiladas pecasCompiladas,
+                                  DocumentosUseCases.ConsultarCamposDeGeracao camposDeGeracao,
+                                  DocumentosUseCases.ListarDocumentos listar,
+                                  DocumentosUseCases.BaixarDocumento baixar,
+                                  DocumentosUseCases.EnviarDocumentoParaRevisao enviarParaRevisao,
+                                  DocumentosUseCases.AprovarDocumento aprovar,
+                                  DocumentosUseCases.RejeitarDocumento rejeitar,
+                                  DocumentosUseCases.DesfazerDecisaoDocumento desfazer,
+                                  DocumentosUseCases.ProtocolarDocumento protocolar,
+                                  DocumentosUseCases.HabilitarOab habilitarOab,
+                                  DocumentosUseCases.EditarDocumento editar,
+                                  DocumentosUseCases.RegenerarDocumento regenerar,
+                                  DocumentosUseCases.RestaurarVersao restaurar,
+                                  DocumentosUseCases.ExcluirDocumento excluir,
+                                  DocumentosUseCases.ConsultarVersoes versoes,
+                                  ModelosUseCases.ListarModelos listarModelos) {
         this.gerar = gerar;
+        this.pecasCompiladas = pecasCompiladas;
+        this.camposDeGeracao = camposDeGeracao;
         this.listar = listar;
         this.baixar = baixar;
         this.enviarParaRevisao = enviarParaRevisao;
@@ -103,74 +97,9 @@ public class PainelWebController {
         this.excluir = excluir;
         this.versoes = versoes;
         this.listarModelos = listarModelos;
-        this.listarProcessos = listarProcessos;
-        this.clientes = clientes;
-        this.painel = painel;
     }
 
-    // --- Agenda de prazos ---
-
-    @GetMapping
-    public String agenda(@RequestParam(required = false) String ate, UsuarioLogado usuario, Model model) {
-        LocalDate hoje = LocalDate.now();
-        LocalDate limite = hoje.plusDays(30);
-        if (ate != null && !ate.isBlank()) {
-            try {
-                limite = LocalDate.parse(ate);
-            } catch (DateTimeParseException invalida) {
-                model.addAttribute("erro", "data inválida: " + ate + " (use AAAA-MM-DD)");
-            }
-        }
-        var itens = agenda.executar(limite);
-        var documentos = listar.executar(null);
-
-        model.addAttribute("hoje", hoje);
-        model.addAttribute("limite", limite);
-        model.addAttribute("itens", itens);
-        model.addAttribute("avisos", painel.getEntregues());
-        model.addAttribute("varreduras", listarVarreduras.executar(5));
-
-        // Resumo do dia: o que exige acao de quem esta logado.
-        model.addAttribute("vencidos", itens.stream().filter(PrazosUseCases.ConsultarAgenda.ItemAgenda::vencido).count());
-        model.addAttribute("criticos", itens.stream()
-                .filter(i -> !i.vencido() && i.diasRestantes() <= 3).count());
-        model.addAttribute("meus", usuario == null ? 0 : itens.stream()
-                .filter(i -> i.responsavel() != null && i.responsavel().equalsIgnoreCase(usuario.nome())).count());
-        model.addAttribute("emRevisao", documentos.stream()
-                .filter(d -> "EM_REVISAO".equals(d.status())).count());
-        model.addAttribute("rascunhos", documentos.stream()
-                .filter(d -> "RASCUNHO".equals(d.status()) || "REJEITADO".equals(d.status())).count());
-
-        // Carteira do escritorio: os dois cartoes de contexto do dashboard.
-        var carteira = listarProcessos.executar();
-        model.addAttribute("processos", carteira.size());
-        model.addAttribute("processosSigilosos", carteira.stream().filter(Processo::isSegredoJustica).count());
-        model.addAttribute("clientesAtivos", clientes.listarClientes().size());
-        model.addAttribute("clientesTotal", clientes.listarTodosOsClientes().size());
-        return "painel";
-    }
-
-    /**
-     * Varredura manual: grava a execucao com quem pediu e a data usada. Com
-     * "Simular Data", a data de referencia e a informada; sem ela, hoje.
-     */
-    @PostMapping("/varredura")
-    public String varrer(@RequestParam(required = false) String hoje, UsuarioLogado usuario, RedirectAttributes flash) {
-        try {
-            LocalDate referencia = hoje == null || hoje.isBlank() ? LocalDate.now() : LocalDate.parse(hoje);
-            PrazosUseCases.VarrerPrazos.Resultado resultado = varredura.executar(new PrazosUseCases.VarrerPrazos.Comando(
-                    referencia, OrigemVarredura.MANUAL, usuario == null ? null : usuario.nome()));
-            int alertas = resultado.alertas().size();
-            int avaliados = resultado.execucao().prazosAvaliados();
-            flash.addFlashAttribute("mensagem", "Varredura concluída: " + avaliados + " prazo(s) em aberto avaliado(s), "
-                    + (alertas == 0 ? "nenhum alerta novo." : alertas + " alerta(s) emitido(s)."));
-        } catch (DateTimeParseException invalida) {
-            flash.addFlashAttribute("erro", "data inválida: " + hoje + " (use AAAA-MM-DD)");
-        }
-        return "redirect:/painel";
-    }
-
-    // --- Documentos ---
+    // --- Geracao ---
 
     @GetMapping("/documentos")
     public String documentos(@RequestParam(required = false) String processo, Model model) {
@@ -179,26 +108,26 @@ public class PainelWebController {
         return comOpcoesDoFormulario(model);
     }
 
+    /**
+     * Os campos livres chegam como {@code campo_<nome>}, um input por campo que
+     * o gerador declara (peca compilada) ou por marcador do modelo. O nome
+     * simples ({@code fatos=...}) continua aceito para os campos das pecas
+     * compiladas, que e como o formulario os enviava antes.
+     */
     @PostMapping("/documentos")
     public String gerarDocumento(@RequestParam String numeroProcesso,
                                  @RequestParam TipoDocumento tipo,
                                  @RequestParam(required = false) String codigoModelo,
-                                 @RequestParam(required = false) String fatos,
-                                 @RequestParam(required = false) String fundamentos,
-                                 @RequestParam(required = false) String preliminares,
-                                 @RequestParam(required = false) String merito,
-                                 @RequestParam(required = false) String poderesEspeciais,
                                  @RequestParam(required = false) String camposLivres,
                                  @RequestParam Map<String, String> todosOsParametros,
                                  UsuarioLogado usuario,
                                  Model model) {
         Map<String, String> campos = new LinkedHashMap<>();
-        adicionar(campos, "fatos", fatos);
-        adicionar(campos, "fundamentos", fundamentos);
-        adicionar(campos, "preliminares", preliminares);
-        adicionar(campos, "merito", merito);
-        adicionar(campos, "poderesEspeciais", poderesEspeciais);
-        // Campos do modelo: um input por marcador, gerado na tela como campo_<nome>.
+        for (PecaCompilada peca : pecasCompiladas.executar()) {
+            for (CampoDaPeca campo : peca.campos()) {
+                adicionar(campos, campo.nome(), todosOsParametros.get(campo.nome()));
+            }
+        }
         todosOsParametros.forEach((nome, valor) -> {
             if (nome.startsWith(PREFIXO_CAMPO)) {
                 adicionar(campos, nome.substring(PREFIXO_CAMPO.length()), valor);
@@ -213,13 +142,16 @@ public class PainelWebController {
             model.addAttribute("previa", documento.getConteudo());
             model.addAttribute("documentoGerado", documento.getId());
             model.addAttribute("mensagem", "Peça #" + documento.getId() + " gerada como rascunho.");
-        } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException falha) {
+        } catch (IllegalArgumentException | IllegalStateException | NoSuchElementException
+                 | ProxyDeAcesso.AcessoNegadoException falha) {
             model.addAttribute("erro", falha.getMessage());
         }
 
         model.addAttribute("documentos", listar.executar(numeroProcesso));
         return comOpcoesDoFormulario(model);
     }
+
+    // --- Ficha da peca ---
 
     /** Leitura passa pelo Proxy com a OAB de quem esta logado. */
     @GetMapping("/documentos/{id}")
@@ -275,13 +207,9 @@ public class PainelWebController {
             model.addAttribute("versaoAtual", documento.getVersaoAtual());
             model.addAttribute("modeloCodigo", documento.getModeloCodigo());
             model.addAttribute("tipoDocumento", documento.getTipo());
-            model.addAttribute("camposRegeneracao", camposParaRegenerar(documento));
-            model.addAttribute("editavel", "RASCUNHO".equals(documento.getStatus().nome())
-                    || "REJEITADO".equals(documento.getStatus().nome()));
-            model.addAttribute("excluivel", documento.getStatus().admiteExclusao()
-                    && documento.getHistorico().isEmpty()
-                    && (usuario.chefe() || (usuario.oab() != null
-                            && usuario.oab().equalsIgnoreCase(documento.getGeradoPorOab()))));
+            model.addAttribute("camposRegeneracao", camposDeGeracao.executar(documento));
+            model.addAttribute("editavel", documento.admiteEdicao());
+            model.addAttribute("excluivel", documento.podeSerExcluidoPor(usuario.oab(), usuario.chefe()));
             model.addAttribute("versoes", versoes.listar(documento.getId()));
             model.addAttribute("documentos", listar.executar(documento.getNumeroProcesso().valor()));
             model.addAttribute("processoFiltro", documento.getNumeroProcesso().valor());
@@ -295,31 +223,6 @@ public class PainelWebController {
         }
         return false;
     }
-
-    /**
-     * Campos do formulario de regeneracao: os que o modelo (ou a peca compilada)
-     * espera, na ordem dele, ja preenchidos com o valor usado da ultima vez.
-     */
-    private Map<String, String> camposParaRegenerar(DocumentoGerado documento) {
-        Map<String, String> campos = new LinkedHashMap<>();
-        if (documento.getModeloCodigo() != null) {
-            listarModelos.executar().stream()
-                    .filter(modelo -> modelo.codigo().equalsIgnoreCase(documento.getModeloCodigo()))
-                    .findFirst()
-                    .ifPresent(modelo -> modelo.camposEsperados().forEach(campo -> campos.put(campo, "")));
-        } else {
-            CAMPOS_DA_PECA_COMPILADA.getOrDefault(documento.getTipo(), List.of())
-                    .forEach(campo -> campos.put(campo, ""));
-        }
-        campos.putAll(documento.getCamposGeracao());
-        return campos;
-    }
-
-    /** Os campos fixos que a tela de geracao oferece para cada peca compilada. */
-    private static final Map<TipoDocumento, List<String>> CAMPOS_DA_PECA_COMPILADA = Map.of(
-            TipoDocumento.PETICAO_INICIAL, List.of("fatos", "fundamentos"),
-            TipoDocumento.CONTESTACAO, List.of("preliminares", "merito"),
-            TipoDocumento.PROCURACAO, List.of("poderesEspeciais"));
 
     // --- Texto versionado da peca ---
 
@@ -437,6 +340,7 @@ public class PainelWebController {
 
     private String comOpcoesDoFormulario(Model model) {
         model.addAttribute("tipos", TipoDocumento.values());
+        model.addAttribute("pecasCompiladas", pecasCompiladas.executar());
         model.addAttribute("modelos", listarModelos.executar());
         return "documentos";
     }

@@ -11,11 +11,13 @@ import school.cesar.praxis.domain.compartilhado.ProxyDeAcesso;
 import school.cesar.praxis.presentation.web.seguranca.SessaoExigidaException;
 
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.format.DateTimeParseException;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 /**
  * Traduz falha de dominio em status HTTP. Sem isto, invariante violada pelo
@@ -59,6 +61,21 @@ public class TratadorDeErrosRest {
             HttpMessageNotReadableException.class})
     public ResponseEntity<Map<String, String>> parametroInvalido(Exception falha) {
         return ResponseEntity.badRequest().body(Map.of("erro", "parâmetro inválido: " + falha.getMessage()));
+    }
+
+    /**
+     * Corpo que nao passa na validacao declarada no DTO ({@code @NotBlank},
+     * {@code @Positive}). Responde no mesmo formato das demais recusas, dizendo
+     * quais campos e por que, em vez do corpo generico do Spring.
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, String>> corpoInvalido(MethodArgumentNotValidException falha) {
+        String campos = falha.getBindingResult().getFieldErrors().stream()
+                .map(erro -> erro.getField() + " " + erro.getDefaultMessage())
+                .sorted()
+                .collect(Collectors.joining("; "));
+        return ResponseEntity.badRequest()
+                .body(Map.of("erro", campos.isEmpty() ? "requisição inválida" : "campo inválido: " + campos));
     }
 
     /** Constraint do banco (numero de processo, CPF, OAB duplicados). */

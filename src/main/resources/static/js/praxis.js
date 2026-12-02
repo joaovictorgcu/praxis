@@ -68,6 +68,10 @@
         compilados.forEach(function (el) {
             var tipos = (el.getAttribute('data-tipos') || '').split(',');
             el.hidden = comModelo || tipos.indexOf(tipoAtual) === -1;
+            // Desabilita o campo escondido: so os campos da peca escolhida sao enviados.
+            el.querySelectorAll('input, textarea').forEach(function (campo) {
+                campo.disabled = el.hidden;
+            });
         });
         if (tipo) {
             // Nao desabilita (campo desabilitado nao e enviado); so avisa que o tipo vem do modelo.
@@ -140,7 +144,7 @@
             }
         });
         saida.innerHTML = '';
-        saida.appendChild(document.createTextNode('Campos que serao pedidos ao gerar a peca: '));
+        saida.appendChild(document.createTextNode('Campos que serão pedidos ao gerar a peça: '));
         if (ordem.length === 0) {
             var b = document.createElement('strong');
             b.textContent = 'nenhum ainda';
@@ -153,13 +157,13 @@
             if (!reservado) { pedidos++; }
             var chip = document.createElement('span');
             chip.className = 'chip' + (reservado ? ' reservado' : '');
-            chip.title = reservado ? 'vem dos autos automaticamente' : 'informado ao gerar a peca';
+            chip.title = reservado ? 'vem dos autos automaticamente' : 'informado ao gerar a peça';
             chip.textContent = n;
             saida.appendChild(chip);
         });
         if (pedidos === 0) {
             var s = document.createElement('strong');
-            s.textContent = ' (todos vem dos autos)';
+            s.textContent = ' (todos vêm dos autos)';
             saida.appendChild(s);
         }
     }

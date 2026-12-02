@@ -34,7 +34,7 @@
         <span class="rotulo">Tentativas Negadas</span>
         <span class="numero" th:text="${totalNegadas}">0</span>
         <span class="apoio" th:classappend="${totalNegadas > 0} ? 'alerta' : 'bom'"
-              th:text="${totalNegadas > 0} ? 'leitura barrada pelo Proxy' : 'nenhuma'">-</span>
+              th:text="${totalNegadas > 0} ? 'leitura ou geração de peça barrada' : 'nenhuma'">-</span>
       </span>
       <span class="icone-circulo" th:classappend="${totalNegadas > 0} ? 'vermelha'" aria-hidden="true">
         <svg class="icone" focusable="false"><use href="#i-alerta"/></svg>
@@ -95,10 +95,10 @@
           <td th:text="${i.oab()}">-</td>
           <td th:text="${i.usuarioNome()}">-</td>
           <td>
-            <span th:if="${i.tipoEvento() == 'LEITURA'}" class="etiqueta"
+            <span th:if="${i.tipoEvento() == 'LEITURA' or i.resultado().name() == 'NEGADO'}" class="etiqueta"
                   th:classappend="${i.resultado().name() == 'PERMITIDO'} ? 'verde' : 'vermelha'"
                   th:text="${@rotulos.titulo(i.resultado())}">resultado</span>
-            <span th:unless="${i.tipoEvento() == 'LEITURA'}" class="apoio">—</span>
+            <span th:unless="${i.tipoEvento() == 'LEITURA' or i.resultado().name() == 'NEGADO'}" class="apoio">—</span>
           </td>
           <td th:text="${i.motivo()}">-</td>
         </tr>

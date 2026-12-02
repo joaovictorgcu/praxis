@@ -194,6 +194,112 @@ class PrazoHttpTest {
     }
 
     @Test
+    @DisplayName("API: corpo que nao passa na validacao responde 400 dizendo quais campos, no formato {erro}")
+    void corpoInvalido() throws Exception {
+        mvc.perform(post("/api/prazos").session(ana())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"numeroProcesso":"0010008-08.2026.8.17.0001","descricao":" ",
+                                 "intimacao":"2026-09-04","quantidadeDias":0,"fatal":true}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value(
+                        "campo inválido: descricao é obrigatória; quantidadeDias deve ser maior que zero"));
+
+        // Campo ausente tambem e recusado citando o campo - nunca com o erro interno do leitor de JSON.
+        mvc.perform(post("/api/prazos").session(ana())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"numeroProcesso":"0010008-08.2026.8.17.0001","descricao":"Embargos",
+                                 "intimacao":"2026-09-04"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value(
+                        "campo inválido: fatal é obrigatório (true ou false); quantidadeDias é obrigatória"))
+                .andExpect(jsonPath("$.erro", not(containsString("JSON"))));
+
+        relogio.fixar(LocalDate.of(2026, 9, 10));
+        Prazo prazo = embargos("0010008-08.2026.8.17.0001");
+        mvc.perform(post("/api/prazos/" + prazo.getId() + "/dilatar").session(ana())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fundamento\":\"Decisão de 10/09/2026\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erro").value("campo inválido: dias é obrigatório"));
+    }
+
+    @Test
+    @DisplayName("API: a ficha diz se quem consulta pode encerrar - responsavel e chefe sim, outro advogado e anonimo nao")
+    void podeEncerrarNaFicha() throws Exception {
+        relogio.fixar(LocalDate.of(2026, 9, 10));
+        Prazo prazo = embargos("0010009-09.2026.8.17.0001");
+        String ficha = "/api/prazos/" + prazo.getId();
+
+        mvc.perform(get(ficha).session(ana())).andExpect(jsonPath("$.podeEncerrar").value(true));
+        mvc.perform(get(ficha).session(bruno())).andExpect(jsonPath("$.podeEncerrar").value(false));
+        mvc.perform(get(ficha).session(ApoioDeTesteWeb.sessaoDe(1L, "Carla Mendes", "PE00001", Papel.CHEFE)))
+                .andExpect(jsonPath("$.podeEncerrar").value(true));
+        mvc.perform(get(ficha)).andExpect(status().isOk()).andExpect(jsonPath("$.podeEncerrar").value(false));
+    }
+
+    @Test
+    @DisplayName("agenda e varredura sem data usam o Relogio do dominio, o mesmo do motor")
+    void agendaEVarreduraUsamORelogio() throws Exception {
+        String numero = "0010010-10.2026.8.17.0001";
+        relogio.fixar(LocalDate.of(2026, 8, 1));
+        embargos(numero); // vence 14/09/2026
+
+        // Hoje e 01/08: a janela padrao de 30 dias vai ate 31/08 e ainda nao alcanca o prazo.
+        mvc.perform(get("/api/prazos/agenda"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.numeroProcesso=='" + numero + "')]").isEmpty());
+        mvc.perform(get("/api/prazos/agenda").param("ate", "2026-09-30"))
+                .andExpect(jsonPath("$[?(@.numeroProcesso=='" + numero + "')]").isNotEmpty());
+
+        // Hoje e 09/09 (faltam 3 dias uteis): a varredura sem "hoje" usa essa data.
+        relogio.fixar(LocalDate.of(2026, 9, 9));
+        mvc.perform(post("/api/prazos/varredura").session(ana()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alertas[?(@.processo=='" + numero + "')].nivel").value("URGENTE"))
+                .andExpect(jsonPath("$.alertas[?(@.processo=='" + numero + "')].diasRestantes").value(3));
+        mvc.perform(get("/api/prazos/varreduras").param("limite", "1"))
+                .andExpect(jsonPath("$[0].dataReferencia").value("2026-09-09"))
+                .andExpect(jsonPath("$[0].origem").value("MANUAL"));
+    }
+
+    @Test
+    @DisplayName("painel: 'sob sua responsabilidade' conta pela OAB de quem esta logado, nao pelo nome")
+    void meusPrazosPelaOab() throws Exception {
+        relogio.fixar(LocalDate.of(2026, 9, 10));
+        embargos("0010011-11.2026.8.17.0001");
+
+        // Mesmo advogado (OAB PE12345), nome de usuario escrito de outro jeito.
+        MockHttpSession anaComOutroNome = ApoioDeTesteWeb.sessaoDe(2L, "Dra. Ana B. Souza", "PE12345", Papel.ADVOGADO);
+        mvc.perform(get("/painel").session(anaComOutroNome))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("sob sua responsabilidade")))
+                .andExpect(content().string(not(containsString(">0 sob sua responsabilidade"))));
+
+        // Mesmo nome da responsavel, outra OAB: nao e dela - nome igual nao e identidade.
+        MockHttpSession semPrazos = ApoioDeTesteWeb.sessaoDe(7L, "Ana Souza", "PE77777", Papel.ADVOGADO);
+        mvc.perform(get("/painel").session(semPrazos))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(">0 sob sua responsabilidade")));
+    }
+
+    @Test
+    @DisplayName("painel: o alerta que a varredura acabou de emitir aparece entre os avisos, a frente dos antigos")
+    void avisosMaisRecentesPrimeiro() throws Exception {
+        String numero = "0010012-12.2026.8.17.0001";
+        relogio.fixar(LocalDate.of(2026, 9, 9));
+        embargos(numero); // vence 14/09: faltam 3 dias uteis
+
+        mvc.perform(post("/painel/varredura").session(ana()))
+                .andExpect(status().is3xxRedirection());
+
+        mvc.perform(get("/painel").session(ana()))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("[URGENTE] Prazo em 3 dia(s) - processo " + numero)));
+    }
+
+    @Test
     @DisplayName("varredura pela agenda grava a execucao e a agenda mostra quem rodou")
     void varreduraPelaAgenda() throws Exception {
         relogio.fixar(LocalDate.of(2026, 9, 10));

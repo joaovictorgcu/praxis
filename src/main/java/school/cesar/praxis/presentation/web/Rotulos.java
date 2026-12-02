@@ -52,6 +52,7 @@ public class Rotulos {
             Map.entry("SOLICITACAO_APROVADA", "solicitação aprovada"),
             Map.entry("SOLICITACAO_NEGADA", "solicitação negada"),
             Map.entry("EXCLUSAO_PECA", "exclusão de peça"),
+            Map.entry("GERACAO_NEGADA", "geração de peça negada"),
             // Abrangencia do feriado.
             Map.entry("NACIONAL", "nacional"),
             Map.entry("ESTADUAL", "estadual"),

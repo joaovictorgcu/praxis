@@ -12,6 +12,7 @@ import school.cesar.praxis.presentation.web.seguranca.SessaoExigidaException;
 import school.cesar.praxis.presentation.web.seguranca.SomenteChefe;
 import school.cesar.praxis.presentation.web.seguranca.UsuarioLogado;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,10 @@ public class DocumentoRestController {
     private final DocumentosUseCases.RestaurarVersao restaurarVersao;
     private final DocumentosUseCases.ExcluirDocumento excluirDocumento;
     private final DocumentosUseCases.ConsultarVersoes consultarVersoes;
+    private final DocumentosUseCases.ListarPecasCompiladas listarPecasCompiladas;
+
+    /** A peca e texto puro e sempre sai em UTF-8, declarado no cabecalho: sem isso, acento vira lixo no cliente. */
+    private static final MediaType TEXTO_UTF8 = new MediaType(MediaType.TEXT_PLAIN, StandardCharsets.UTF_8);
 
     public DocumentoRestController(DocumentosUseCases.GerarDocumento gerarDocumento,
                                    DocumentosUseCases.BaixarDocumento baixarDocumento,
@@ -60,7 +65,8 @@ public class DocumentoRestController {
                                    DocumentosUseCases.RegenerarDocumento regenerarDocumento,
                                    DocumentosUseCases.RestaurarVersao restaurarVersao,
                                    DocumentosUseCases.ExcluirDocumento excluirDocumento,
-                                   DocumentosUseCases.ConsultarVersoes consultarVersoes) {
+                                   DocumentosUseCases.ConsultarVersoes consultarVersoes,
+                                   DocumentosUseCases.ListarPecasCompiladas listarPecasCompiladas) {
         this.gerarDocumento = gerarDocumento;
         this.baixarDocumento = baixarDocumento;
         this.listarDocumentos = listarDocumentos;
@@ -76,6 +82,7 @@ public class DocumentoRestController {
         this.restaurarVersao = restaurarVersao;
         this.excluirDocumento = excluirDocumento;
         this.consultarVersoes = consultarVersoes;
+        this.listarPecasCompiladas = listarPecasCompiladas;
     }
 
     /** {@code codigoModelo} e opcional: sem ele, vale a peca compilada do tipo. */
@@ -86,6 +93,16 @@ public class DocumentoRestController {
     }
 
     public record DecisaoDocumento(String texto) {}
+
+    /**
+     * As pecas com gerador compilado e os campos livres de cada uma (nome,
+     * rotulo, orientacao e o texto que entra quando o campo nao vem). Os campos
+     * dos modelos cadastrados estao em {@code GET /api/modelos}.
+     */
+    @GetMapping("/pecas")
+    public List<DocumentosUseCases.ListarPecasCompiladas.PecaCompilada> pecasCompiladas() {
+        return listarPecasCompiladas.executar();
+    }
 
     @PostMapping
     public ResponseEntity<Map<String, Object>> gerar(@RequestBody NovoDocumento corpo,
@@ -269,7 +286,7 @@ public class DocumentoRestController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"" + documento.nomeArquivo() + "\"")
-                .contentType(MediaType.TEXT_PLAIN)
+                .contentType(TEXTO_UTF8)
                 .body(documento.getConteudo());
     }
 }

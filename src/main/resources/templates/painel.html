@@ -86,7 +86,7 @@
         </div>
         <ul class="lista-prazos">
           <li th:each="item, iter : ${itens}" th:if="${iter.index < 5}"
-              th:classappend="${item.vencido()} ? 'vencido' : (${item.diasRestantes() <= 3} ? 'critico' : '')">
+              th:classappend="${item.vencido()} ? 'vencido' : (${item.critico()} ? 'critico' : '')">
             <span class="icone-circulo" aria-hidden="true">
               <svg class="icone" focusable="false"><use href="#i-agenda"/></svg>
             </span>
@@ -251,7 +251,7 @@
         </thead>
         <tbody>
         <tr th:each="item : ${itens}"
-            th:classappend="${item.vencido()} ? 'vencido' : (${item.diasRestantes() <= 3} ? 'critico' : '')">
+            th:classappend="${item.vencido()} ? 'vencido' : (${item.critico()} ? 'critico' : '')">
           <td><a th:href="@{'/painel/processos/' + ${item.numeroProcesso()}}" th:text="${item.numeroProcesso()}">-</a></td>
           <td><a th:href="@{'/painel/prazos/' + ${item.prazoId()}}" th:text="${item.descricao()}">-</a></td>
           <td th:text="${#temporals.format(item.vencimento(), 'dd/MM/yyyy')}">-</td>
@@ -265,7 +265,7 @@
           </td>
           <td>
             <span th:text="${item.responsavel()}">-</span>
-            <span th:if="${usuario != null and usuario.oab() != null and #strings.equalsIgnoreCase(item.responsavelOab(), usuario.oab())}"
+            <span th:if="${usuario != null and item.sobResponsabilidadeDe(usuario.oab())}"
                   class="etiqueta azul">você</span>
           </td>
           <td class="acoes">

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import school.cesar.praxis.application.port.in.PrazosUseCases;
+import school.cesar.praxis.domain.compartilhado.Relogio;
 import school.cesar.praxis.domain.prazo.Prazo;
 import school.cesar.praxis.presentation.web.seguranca.UsuarioLogado;
 
@@ -23,7 +24,7 @@ import java.util.function.Supplier;
  * Ficha do prazo ({@code /painel/prazos/{id}}) e as acoes do ciclo de vida:
  * suspender, retomar, dilatar, cumprir, cancelar e reabrir. Nao contem regra -
  * traduz formulario em caso de uso; o dominio decide se a acao cabe no estado
- * atual do prazo e o caso de uso grava o evento na trilha.
+ * atual do prazo e quem pode encerra-lo, e o caso de uso grava o evento na trilha.
  */
 @Controller
 @RequestMapping("/painel/prazos")
@@ -38,6 +39,7 @@ public class PrazoWebController {
     private final PrazosUseCases.CumprirPrazo cumprir;
     private final PrazosUseCases.CancelarPrazo cancelar;
     private final PrazosUseCases.ReabrirPrazo reabrir;
+    private final Relogio relogio;
 
     public PrazoWebController(PrazosUseCases.ConsultarPrazo consultar,
                               PrazosUseCases.SuspenderPrazo suspender,
@@ -45,7 +47,8 @@ public class PrazoWebController {
                               PrazosUseCases.DilatarPrazo dilatar,
                               PrazosUseCases.CumprirPrazo cumprir,
                               PrazosUseCases.CancelarPrazo cancelar,
-                              PrazosUseCases.ReabrirPrazo reabrir) {
+                              PrazosUseCases.ReabrirPrazo reabrir,
+                              Relogio relogio) {
         this.consultar = consultar;
         this.suspender = suspender;
         this.retomar = retomar;
@@ -53,16 +56,16 @@ public class PrazoWebController {
         this.cumprir = cumprir;
         this.cancelar = cancelar;
         this.reabrir = reabrir;
+        this.relogio = relogio;
     }
 
     @GetMapping("/{id}")
     public String ficha(@PathVariable Long id, UsuarioLogado usuario, Model model, RedirectAttributes flash) {
         try {
-            PrazosUseCases.ConsultarPrazo.DetalhePrazo prazo = consultar.executar(id);
+            PrazosUseCases.ConsultarPrazo.DetalhePrazo prazo = consultar.executar(id, autor(usuario));
             model.addAttribute("prazo", prazo);
-            model.addAttribute("hoje", LocalDate.now());
-            model.addAttribute("podeEncerrar", usuario.chefe()
-                    || (usuario.oab() != null && usuario.oab().equalsIgnoreCase(prazo.responsavelOab())));
+            model.addAttribute("hoje", relogio.hoje());
+            model.addAttribute("podeEncerrar", prazo.podeEncerrar());
             return "prazo";
         } catch (NoSuchElementException | IllegalArgumentException ausente) {
             flash.addFlashAttribute("erro", ausente.getMessage());

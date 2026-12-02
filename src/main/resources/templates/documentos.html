@@ -47,22 +47,16 @@
         </select>
       </label>
 
-      <!-- Peca compilada: campos fixos de cada tipo. -->
-      <label class="largo so-compilado" data-tipos="PETICAO_INICIAL">Dos Fatos
-        <textarea name="fatos" rows="3" placeholder="Narrativa dos fatos"></textarea>
-      </label>
-      <label class="largo so-compilado" data-tipos="PETICAO_INICIAL">Do Direito
-        <textarea name="fundamentos" rows="3" placeholder="Fundamentos jurídicos"></textarea>
-      </label>
-      <label class="largo so-compilado" data-tipos="CONTESTACAO">Das Preliminares
-        <textarea name="preliminares" rows="3" placeholder="Ilegitimidade passiva, incompetência, prescrição..."></textarea>
-      </label>
-      <label class="largo so-compilado" data-tipos="CONTESTACAO">Do Mérito
-        <textarea name="merito" rows="3" placeholder="Impugnação específica dos fatos e do direito alegados"></textarea>
-      </label>
-      <label class="largo so-compilado" data-tipos="PROCURACAO">Poderes Especiais (procuração)
-        <input type="text" name="poderesEspeciais" placeholder="receber citação, dar quitação">
-      </label>
+      <!-- Peca compilada: um campo por CampoDaPeca que o gerador do tipo declara
+           (GeradorDocumento.camposEsperados). praxis.js mostra so os do tipo escolhido. -->
+      <th:block th:each="peca : ${pecasCompiladas}">
+        <label class="largo so-compilado" th:each="campo : ${peca.campos()}"
+               th:attr="data-tipos=${peca.tipo().name()}">
+          <span th:remove="tag" th:text="${campo.rotulo()}">Dos Fatos</span>
+          <textarea rows="2" th:name="'campo_' + ${campo.nome()}"
+                    th:placeholder="${campo.orientacao()}"></textarea>
+        </label>
+      </th:block>
 
       <!-- Modelo cadastrado: um campo por marcador {{campo}} que o modelo espera (gerado em praxis.js). -->
       <fieldset class="largo campos-modelo" id="campos-modelo" hidden>

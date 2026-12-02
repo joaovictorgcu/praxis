@@ -1,11 +1,13 @@
 package school.cesar.praxis.presentation.rest;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import school.cesar.praxis.application.port.in.PrazosUseCases;
+import school.cesar.praxis.domain.compartilhado.Relogio;
 import school.cesar.praxis.domain.prazo.AlertaPrazo;
 import school.cesar.praxis.domain.prazo.ExecucaoVarredura;
 import school.cesar.praxis.domain.prazo.OrigemVarredura;
@@ -40,6 +42,10 @@ public class PrazoRestController {
     private final PrazosUseCases.CancelarPrazo cancelarPrazo;
     private final PrazosUseCases.ReabrirPrazo reabrirPrazo;
     private final PrazosUseCases.ListarVarreduras listarVarreduras;
+    private final Relogio relogio;
+
+    /** Horizonte da agenda quando a requisicao nao informa {@code ate}. */
+    static final int JANELA_PADRAO_EM_DIAS = 30;
 
     public PrazoRestController(PrazosUseCases.AbrirPrazo abrirPrazo,
                                PrazosUseCases.CumprirPrazo cumprirPrazo,
@@ -51,7 +57,8 @@ public class PrazoRestController {
                                PrazosUseCases.DilatarPrazo dilatarPrazo,
                                PrazosUseCases.CancelarPrazo cancelarPrazo,
                                PrazosUseCases.ReabrirPrazo reabrirPrazo,
-                               PrazosUseCases.ListarVarreduras listarVarreduras) {
+                               PrazosUseCases.ListarVarreduras listarVarreduras,
+                               Relogio relogio) {
         this.abrirPrazo = abrirPrazo;
         this.cumprirPrazo = cumprirPrazo;
         this.varrerPrazos = varrerPrazos;
@@ -63,14 +70,22 @@ public class PrazoRestController {
         this.cancelarPrazo = cancelarPrazo;
         this.reabrirPrazo = reabrirPrazo;
         this.listarVarreduras = listarVarreduras;
+        this.relogio = relogio;
     }
 
-    /** {@code prerrogativa} e opcional: sem ela, prazo simples. */
-    public record NovoPrazo(@NotBlank String numeroProcesso,
-                            @NotBlank String descricao,
+    /**
+     * {@code prerrogativa} e opcional: sem ela, prazo simples. {@code quantidadeDias}
+     * e {@code fatal} sao tipos-objeto de proposito: campo ausente chega aqui como
+     * {@code null} e e recusado pela validacao, com mensagem que cita o campo - e
+     * nao com o erro interno do leitor de JSON. As mensagens sao fixas, para nao
+     * dependerem do idioma do servidor.
+     */
+    public record NovoPrazo(@NotBlank(message = "é obrigatório") String numeroProcesso,
+                            @NotBlank(message = "é obrigatória") String descricao,
                             LocalDate intimacao,
-                            @Positive int quantidadeDias,
-                            boolean fatal,
+                            @NotNull(message = "é obrigatória") @Positive(message = "deve ser maior que zero")
+                            Integer quantidadeDias,
+                            @NotNull(message = "é obrigatório (true ou false)") Boolean fatal,
                             RegimeContagem regime,
                             PrerrogativaPrazo prerrogativa) {
     }
@@ -81,7 +96,8 @@ public class PrazoRestController {
     public record Retomada(LocalDate retomada) {
     }
 
-    public record Dilacao(int dias, String fundamento) {
+    /** Os limites da dilacao (1 a 365 dias) sao regra do agregado; aqui so se exige o campo. */
+    public record Dilacao(@NotNull(message = "é obrigatório") Integer dias, String fundamento) {
     }
 
     public record Motivo(String motivo) {
@@ -101,9 +117,10 @@ public class PrazoRestController {
         return ResponseEntity.ok(resumo(prazo));
     }
 
+    /** {@code podeEncerrar} vale para quem esta logado; sem sessao, sai falso. */
     @GetMapping("/{id}")
-    public PrazosUseCases.ConsultarPrazo.DetalhePrazo detalhe(@PathVariable Long id) {
-        return consultarPrazo.executar(id);
+    public PrazosUseCases.ConsultarPrazo.DetalhePrazo detalhe(@PathVariable Long id, UsuarioLogado usuario) {
+        return consultarPrazo.executar(id, usuario == null ? null : autor(usuario));
     }
 
     @PostMapping("/{id}/cumprir")
@@ -128,7 +145,8 @@ public class PrazoRestController {
     }
 
     @PostMapping("/{id}/dilatar")
-    public Map<String, Object> dilatar(@PathVariable Long id, @RequestBody Dilacao corpo, UsuarioLogado usuario) {
+    public Map<String, Object> dilatar(@PathVariable Long id, @Valid @RequestBody Dilacao corpo,
+                                       UsuarioLogado usuario) {
         return resumo(dilatarPrazo.executar(new PrazosUseCases.DilatarPrazo.Comando(
                 id, corpo.dias(), corpo.fundamento(), autor(usuario))));
     }
@@ -148,7 +166,9 @@ public class PrazoRestController {
     @GetMapping("/agenda")
     public List<PrazosUseCases.ConsultarAgenda.ItemAgenda> agenda(
             @RequestParam(required = false) String ate) {
-        LocalDate limite = ate == null ? LocalDate.now().plusDays(30) : LocalDate.parse(ate);
+        LocalDate limite = ate == null
+                ? relogio.hoje().plusDays(JANELA_PADRAO_EM_DIAS)
+                : LocalDate.parse(ate);
         return consultarAgenda.executar(limite);
     }
 
@@ -156,7 +176,7 @@ public class PrazoRestController {
     @PostMapping("/varredura")
     public Map<String, Object> varrer(@RequestParam(required = false) String hoje, UsuarioLogado usuario) {
         PrazosUseCases.VarrerPrazos.Resultado resultado = varrerPrazos.executar(new PrazosUseCases.VarrerPrazos.Comando(
-                hoje == null ? LocalDate.now() : LocalDate.parse(hoje),
+                hoje == null ? relogio.hoje() : LocalDate.parse(hoje),
                 OrigemVarredura.MANUAL,
                 usuario == null ? null : usuario.nome()));
         List<AlertaPrazo> alertas = resultado.alertas();
