@@ -33,6 +33,11 @@ public class Rascunho implements StatusDocumento {
     }
 
     @Override
+    public boolean admiteEdicao() {
+        return true;
+    }
+
+    @Override
     public String nome() {
         return "RASCUNHO";
     }

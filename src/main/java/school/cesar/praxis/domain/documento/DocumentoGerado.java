@@ -173,20 +173,38 @@ public class DocumentoGerado implements ConteudoRestrito {
         this.versaoAtual++;
     }
 
+    /** O estado atual aceita mudanca de texto (edicao, regeneracao, restauracao)? */
+    public boolean admiteEdicao() {
+        return status.admiteEdicao();
+    }
+
+    /** Rascunho que nunca foi para revisao: o unico momento em que a peca pode deixar de existir. */
+    public boolean admiteExclusao() {
+        return status.admiteExclusao() && historico.isEmpty();
+    }
+
     /**
      * Exclusao definitiva: so rascunho que nunca foi para revisao (State), e so
-     * por quem gerou a peca ou pelo chefe.
+     * por quem gerou a peca ou pelo chefe. A tela pergunta aqui para decidir se
+     * mostra o botao; o caso de uso exige com {@link #exigirExclusaoPermitida}.
      */
+    public boolean podeSerExcluidoPor(String oabSolicitante, boolean chefe) {
+        return admiteExclusao() && (chefe || geradaPor(oabSolicitante));
+    }
+
     public void exigirExclusaoPermitida(String oabSolicitante, boolean chefe) {
-        if (!status.admiteExclusao() || !historico.isEmpty()) {
+        if (!admiteExclusao()) {
             throw new IllegalStateException("só rascunho que nunca foi para revisão pode ser excluído;"
                     + " esta peça está " + status.nome());
         }
-        boolean autor = oabSolicitante != null && oabSolicitante.equalsIgnoreCase(geradoPorOab);
-        if (!autor && !chefe) {
+        if (!geradaPor(oabSolicitante) && !chefe) {
             throw new IllegalStateException("só quem gerou a peça (OAB " + geradoPorOab
                     + ") ou o chefe do escritório pode excluí-la");
         }
+    }
+
+    private boolean geradaPor(String oab) {
+        return oab != null && !oab.isBlank() && oab.equalsIgnoreCase(geradoPorOab);
     }
 
     private void transicionar(StatusDocumento novoStatus, String responsavelOab, String comentario) {

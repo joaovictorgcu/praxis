@@ -27,7 +27,17 @@ public record DadosDocumento(String numeroProcesso,
         campos = campos == null ? Map.of() : Map.copyOf(campos);
     }
 
+    /**
+     * Valor do campo livre ou o padrao. Campo em branco conta como nao
+     * informado: a lacuna tem de aparecer na peca, e nao sumir em silencio.
+     */
     public String campo(String chave, String padrao) {
-        return campos.getOrDefault(chave, padrao);
+        String valor = campos.get(chave);
+        return valor == null || valor.isBlank() ? padrao : valor;
+    }
+
+    /** O valor informado para o campo declarado pelo gerador, ou o padrao dele. */
+    public String campo(CampoDaPeca campo) {
+        return campo(campo.nome(), campo.padrao());
     }
 }

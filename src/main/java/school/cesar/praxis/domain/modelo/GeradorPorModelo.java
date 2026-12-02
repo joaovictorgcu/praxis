@@ -1,8 +1,11 @@
 package school.cesar.praxis.domain.modelo;
 
+import school.cesar.praxis.domain.documento.CampoDaPeca;
 import school.cesar.praxis.domain.documento.DadosDocumento;
 import school.cesar.praxis.domain.documento.GeradorDocumento;
 import school.cesar.praxis.domain.documento.TipoDocumento;
+
+import java.util.List;
 
 /**
  * Subclasse do <b>Template Method</b> que le as secoes de um
@@ -76,6 +79,12 @@ public class GeradorPorModelo extends GeradorDocumento {
     @Override
     public TipoDocumento tipo() {
         return modelo.getTipo();
+    }
+
+    /** Os marcadores {@code {{campo}}} do modelo, menos os reservados (que vem dos autos). */
+    @Override
+    public List<CampoDaPeca> camposEsperados() {
+        return modelo.camposEsperados().stream().map(CampoDaPeca::deMarcador).toList();
     }
 
     public ModeloDocumento getModelo() {

@@ -331,6 +331,25 @@ public class Prazo {
         this.cumpridoEm = null;
     }
 
+    // --- Quem pode encerrar ---
+
+    /**
+     * Cancelar e reabrir mudam o que a agenda do escritorio mostra: ficam com
+     * quem responde pelo prazo ou com o chefe. Suspender, retomar, dilatar e
+     * cumprir registram fato processual, que qualquer advogado pode lancar.
+     */
+    public boolean podeSerEncerradoPor(String oab, boolean chefe) {
+        return chefe || (oab != null && !oab.isBlank() && oab.equalsIgnoreCase(responsavel.oab()));
+    }
+
+    /** A mesma regra, como exigencia: recusa com a mensagem que a tela e a API mostram. */
+    public void exigirPermissaoParaEncerrar(String oab, boolean chefe, String operacao) {
+        if (!podeSerEncerradoPor(oab, chefe)) {
+            throw new IllegalStateException("só o responsável pelo prazo ("
+                    + responsavel.nome() + ") ou o chefe do escritório podem " + operacao + " o prazo");
+        }
+    }
+
     /**
      * Reconta o prazo desde a intimacao com os dias efetivos e as suspensoes
      * encerradas. Se a data mudou, a regua de alertas recomeca do zero.

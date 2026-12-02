@@ -131,7 +131,8 @@ class ModeloDeDocumentoTest {
 
         // Nenhuma das tres secoes do juizo pode vazar para uma peca extrajudicial.
         assertFalse(peca.contains("EXCELENTÍSSIMO"));
-        assertFalse(peca.contains("Vossa Excelencia"));
+        assertFalse(peca.contains("Vossa Excelência"));
+        assertFalse(peca.contains("EXCELENTÍSSIMO"));
         assertFalse(peca.contains("pede deferimento"));
     }
 

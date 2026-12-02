@@ -104,6 +104,34 @@ class VersoesDaPecaTest {
     }
 
     @Test
+    @DisplayName("a tela pergunta ao agregado: admiteEdicao e podeSerExcluidoPor acompanham o estado e o autor")
+    void perguntasDaTela() {
+        DocumentoGerado peca = rascunho();
+        assertTrue(peca.admiteEdicao(), "rascunho aceita mudanca de texto");
+        assertTrue(peca.podeSerExcluidoPor("PE45678", false), "quem gerou exclui o rascunho");
+        assertTrue(peca.podeSerExcluidoPor("pe45678", false), "a OAB nao depende de maiusculas");
+        assertTrue(peca.podeSerExcluidoPor("PE00001", true), "o chefe exclui");
+        assertTrue(peca.podeSerExcluidoPor("", true), "o chefe exclui ate sem OAB (escritorio logado)");
+        assertFalse(peca.podeSerExcluidoPor("PE12345", false), "outro advogado nao exclui");
+        assertFalse(peca.podeSerExcluidoPor(null, false));
+
+        peca.enviarParaRevisao();
+        assertFalse(peca.admiteEdicao(), "em revisao o texto nao muda");
+        assertFalse(peca.podeSerExcluidoPor("PE45678", false), "depois da revisao ninguem exclui");
+        assertFalse(peca.podeSerExcluidoPor("PE00001", true));
+
+        peca.rejeitar("PE00001", "refazer");
+        assertTrue(peca.admiteEdicao(), "rejeitada volta a aceitar mudanca de texto");
+        assertFalse(peca.podeSerExcluidoPor("PE45678", false), "rejeitada ja foi revisada: nao se exclui");
+
+        peca.enviarParaRevisao();
+        peca.aprovar("PE00001", "de acordo");
+        assertFalse(peca.admiteEdicao(), "aprovada nao muda");
+        peca.protocolar();
+        assertFalse(peca.admiteEdicao(), "protocolada nao muda");
+    }
+
+    @Test
     @DisplayName("LCS: linha trocada sai como remocao seguida de inclusao; o resto fica igual")
     void comparacaoLinhaALinha() {
         String antes = "DOS FATOS\nA decisão de 30/10/2026 foi omissa.\nDOS PEDIDOS\na) suprir a omissão.";

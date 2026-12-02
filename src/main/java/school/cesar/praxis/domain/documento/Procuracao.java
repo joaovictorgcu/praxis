@@ -1,10 +1,19 @@
 package school.cesar.praxis.domain.documento;
 
+import java.util.List;
+
 /**
  * Peca concreta: procuracao ad judicia et extra. Sobrescreve os hooks de
  * cabecalho, enderecamento e qualificacao - procuracao nao se enderaca ao juizo.
  */
 public class Procuracao extends GeradorDocumento {
+
+    static final CampoDaPeca QUALIFICACAO_OUTORGANTE = new CampoDaPeca(
+            "qualificacaoOutorgante", "Qualificação do Outorgante",
+            "nacionalidade, estado civil, profissão, CPF/CNPJ e endereço", "qualificação a preencher");
+    static final CampoDaPeca PODERES_ESPECIAIS = new CampoDaPeca(
+            "poderesEspeciais", "Poderes Especiais", "receber citação, dar quitação",
+            "nenhum poder especial outorgado");
 
     @Override
     protected String cabecalho(DadosDocumento dados) {
@@ -20,7 +29,7 @@ public class Procuracao extends GeradorDocumento {
     @Override
     protected String qualificacao(DadosDocumento dados) {
         return "OUTORGANTE: " + dados.cliente() + ", "
-                + dados.campo("qualificacaoOutorgante", "qualificação a preencher") + ".";
+                + dados.campo(QUALIFICACAO_OUTORGANTE) + ".";
     }
 
     @Override
@@ -34,13 +43,18 @@ public class Procuracao extends GeradorDocumento {
 
     @Override
     protected String pedidos(DadosDocumento dados) {
-        return "PODERES ESPECIAIS: " + dados.campo("poderesEspeciais", "nenhum poder especial outorgado") + ".";
+        return "PODERES ESPECIAIS: " + dados.campo(PODERES_ESPECIAIS) + ".";
     }
 
     @Override
     protected String assinatura(DadosDocumento dados) {
         return dados.comarca() + ", data da assinatura.\n\n"
                 + dados.cliente() + "\nOutorgante";
+    }
+
+    @Override
+    public List<CampoDaPeca> camposEsperados() {
+        return List.of(QUALIFICACAO_OUTORGANTE, PODERES_ESPECIAIS);
     }
 
     @Override

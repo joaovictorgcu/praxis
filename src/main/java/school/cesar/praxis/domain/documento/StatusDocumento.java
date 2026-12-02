@@ -15,6 +15,14 @@ public interface StatusDocumento {
      */
     StatusDocumento editar(DocumentoGerado documento);
 
+    /**
+     * A mesma decisao de {@link #editar(DocumentoGerado)}, como pergunta: a tela
+     * usa para mostrar ou esconder a edicao sem repetir a lista de estados.
+     */
+    default boolean admiteEdicao() {
+        return false;
+    }
+
     /** Exclusao definitiva: so o rascunho, que ninguem revisou ainda. */
     default boolean admiteExclusao() {
         return false;

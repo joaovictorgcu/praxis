@@ -1,5 +1,7 @@
 package school.cesar.praxis.domain.documento;
 
+import java.util.List;
+
 /**
  * <b>Template Method</b>: o esqueleto de uma peca processual e sempre o mesmo
  * (cabecalho, enderecamento, qualificacao, corpo, pedidos, assinatura); cada
@@ -35,7 +37,7 @@ public abstract class GeradorDocumento {
 
     protected String qualificacao(DadosDocumento dados) {
         return dados.cliente() + ", por seu advogado que ao final assina, vem "
-                + "respeitosamente a presenca de Vossa Excelencia expor e requerer o que segue.";
+                + "respeitosamente à presença de Vossa Excelência expor e requerer o que segue.";
     }
 
     protected String assinatura(DadosDocumento dados) {
@@ -51,4 +53,11 @@ public abstract class GeradorDocumento {
     protected abstract String pedidos(DadosDocumento dados);
 
     public abstract TipoDocumento tipo();
+
+    /**
+     * Campos livres que esta peca usa, na ordem em que aparecem no texto. E a
+     * unica declaracao desses campos: a tela de geracao e a regeneracao leem
+     * daqui, em vez de repetir os nomes.
+     */
+    public abstract List<CampoDaPeca> camposEsperados();
 }

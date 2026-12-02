@@ -196,6 +196,26 @@ class CicloDeVidaDoPrazoTest {
     }
 
     @Test
+    @DisplayName("cancelar e reabrir sao do responsavel pelo prazo ou do chefe: a regra e do agregado")
+    void quemPodeEncerrar() {
+        Prazo prazo = contestacao();
+
+        assertTrue(prazo.podeSerEncerradoPor("PE12345", false), "o responsavel pode");
+        assertTrue(prazo.podeSerEncerradoPor("pe12345", false), "a OAB nao depende de maiusculas");
+        assertTrue(prazo.podeSerEncerradoPor("PE00001", true), "o chefe pode, de qualquer OAB");
+        assertTrue(prazo.podeSerEncerradoPor(null, true), "o chefe pode ate sem OAB (escritorio logado)");
+        assertFalse(prazo.podeSerEncerradoPor("PE99999", false), "outro advogado nao pode");
+        assertFalse(prazo.podeSerEncerradoPor(null, false));
+        assertFalse(prazo.podeSerEncerradoPor(" ", false));
+
+        assertDoesNotThrow(() -> prazo.exigirPermissaoParaEncerrar("PE12345", false, "cancelar"));
+        IllegalStateException recusa = assertThrows(IllegalStateException.class,
+                () -> prazo.exigirPermissaoParaEncerrar("PE99999", false, "cancelar"));
+        assertTrue(recusa.getMessage().contains("Ana Souza"), recusa.getMessage());
+        assertTrue(recusa.getMessage().contains("cancelar o prazo"), recusa.getMessage());
+    }
+
+    @Test
     @DisplayName("contagem contra suspensao sem fim para no teto de seguranca em vez de travar")
     void tetoDeSeguranca() {
         assertThrows(IllegalStateException.class,
