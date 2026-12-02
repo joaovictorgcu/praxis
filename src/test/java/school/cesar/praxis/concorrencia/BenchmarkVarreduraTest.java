@@ -10,7 +10,7 @@ import school.cesar.praxis.application.port.in.PrazosUseCases;
 import school.cesar.praxis.application.port.out.ExecucaoVarreduraRepositorio;
 import school.cesar.praxis.application.port.out.HistoricoDePrazoRepositorio;
 import school.cesar.praxis.application.port.out.PrazoRepositorio;
-import school.cesar.praxis.application.usecase.VarrerPrazosService;
+import school.cesar.praxis.application.usecase.prazo.VarrerPrazosService;
 import school.cesar.praxis.domain.compartilhado.Relogio;
 import school.cesar.praxis.domain.feriado.FonteDeFeriados;
 import school.cesar.praxis.domain.notificacao.ObservadorProcesso;

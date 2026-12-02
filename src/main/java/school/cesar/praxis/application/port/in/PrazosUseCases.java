@@ -138,14 +138,24 @@ public interface PrazosUseCases {
                             String responsavelOab,
                             Set<NivelAlerta> alertasEmitidos,
                             List<PeriodoSuspensao> suspensoes,
-                            List<EventoPrazo> eventos) {
+                            List<EventoPrazo> eventos,
+                            boolean podeEncerrar) {
 
             public boolean vencimentoAlterado() {
                 return !vencimento.equals(vencimentoOriginal);
             }
         }
 
-        DetalhePrazo executar(Long prazoId);
+        /** Consulta sem usuario identificado: {@code podeEncerrar} sai falso. */
+        default DetalhePrazo executar(Long prazoId) {
+            return executar(prazoId, null);
+        }
+
+        /**
+         * @param quemConsulta decide {@code podeEncerrar}: cancelar e reabrir sao do
+         *                     responsavel pelo prazo ou do chefe (regra do agregado).
+         */
+        DetalhePrazo executar(Long prazoId, Autor quemConsulta);
     }
 
     /** Varredura da agenda: avalia prazos em aberto, dispara alertas e grava a execucao. */
@@ -187,6 +197,21 @@ public interface PrazosUseCases {
                           boolean cumprido,
                           String responsavelOab,
                           SituacaoPrazo situacao) {
+
+            /**
+             * Prazo em aberto, ainda nao vencido e ja na faixa {@link NivelAlerta#URGENTE}
+             * da regua de alertas (3 dias contaveis ou menos): e o que o painel
+             * destaca como critico. O limite e o da regua, nao um numero da tela.
+             */
+            public boolean critico() {
+                return situacao == SituacaoPrazo.EM_ABERTO && !vencido
+                        && diasRestantes <= NivelAlerta.URGENTE.diasRestantes();
+            }
+
+            /** O prazo e de quem tem esta OAB? A identidade do advogado e a OAB, nao o nome. */
+            public boolean sobResponsabilidadeDe(String oab) {
+                return oab != null && !oab.isBlank() && oab.equalsIgnoreCase(responsavelOab);
+            }
         }
 
         List<ItemAgenda> executar(LocalDate ate);

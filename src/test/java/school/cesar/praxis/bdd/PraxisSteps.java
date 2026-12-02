@@ -9,12 +9,14 @@ import io.cucumber.java.pt.Entao;
 import io.cucumber.java.pt.Mas;
 import io.cucumber.java.pt.Quando;
 import org.springframework.beans.factory.annotation.Autowired;
+import school.cesar.praxis.application.port.in.AcessoUseCases;
 import school.cesar.praxis.application.port.in.DocumentosUseCases;
 import school.cesar.praxis.application.port.in.AnexosUseCases;
 import school.cesar.praxis.application.port.in.FeriadosUseCases;
 import school.cesar.praxis.application.port.in.ModelosUseCases;
 import school.cesar.praxis.application.port.in.PrazosUseCases;
 import school.cesar.praxis.application.port.in.ProcessosUseCases;
+import school.cesar.praxis.domain.documento.CampoDaPeca;
 import school.cesar.praxis.domain.documento.DocumentoGerado;
 import school.cesar.praxis.domain.anexo.ArquivoAnexo;
 import school.cesar.praxis.domain.compartilhado.ProxyDeAcesso;
@@ -32,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -55,6 +58,10 @@ public class PraxisSteps {
     private DocumentosUseCases.BaixarDocumento baixarDocumento;
     @Autowired
     private DocumentosUseCases.ListarDocumentos listarDocumentos;
+    @Autowired
+    private DocumentosUseCases.ListarPecasCompiladas listarPecasCompiladas;
+    @Autowired
+    private AcessoUseCases.ConcederAcesso concederAcesso;
     @Autowired
     private AnexosUseCases.AnexarArquivo anexarArquivo;
     @Autowired
@@ -460,6 +467,56 @@ public class PraxisSteps {
     public void leituraNegada(String oab) {
         assertThrows(ProxyDeAcesso.AcessoNegadoException.class,
                 () -> baixarDocumento.executar(documento.getId(), oab));
+    }
+
+    @Entao("a peca {string} deve pedir os campos {string}")
+    public void aPecaDevePedirOsCampos(String tipo, String camposEsperados) {
+        DocumentosUseCases.ListarPecasCompiladas.PecaCompilada peca = listarPecasCompiladas.executar().stream()
+                .filter(compilada -> compilada.tipo().name().equals(tipo))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("peça sem gerador compilado: " + tipo));
+        assertEquals(camposEsperados,
+                peca.campos().stream().map(CampoDaPeca::nome).collect(Collectors.joining(", ")));
+    }
+
+    // --- Geracao em autos sob segredo de justica ---
+
+    @E("a OAB {string} recebeu acesso ao processo")
+    public void aOabRecebeuAcessoAoProcesso(String oab) {
+        concederAcesso.executar(new AcessoUseCases.ConcederAcesso.Comando(
+                numeroProcesso, oab, oabResponsavel, LocalDate.now().plusDays(30)));
+    }
+
+    @Quando("a OAB {string} tenta gerar a peca {string}")
+    public void aOabTentaGerarAPeca(String oab, String tipo) {
+        try {
+            documento = gerarDocumento.executar(new DocumentosUseCases.GerarDocumento.Comando(
+                    numeroProcesso, TipoDocumento.valueOf(tipo), Map.of(), oab));
+        } catch (RuntimeException falha) {
+            falhaEsperada = falha;
+        }
+    }
+
+    @Entao("a geracao deve ser recusada por segredo de justica")
+    public void geracaoRecusadaPorSegredoDeJustica() {
+        assertInstanceOf(ProxyDeAcesso.AcessoNegadoException.class, falhaEsperada,
+                "a geração deveria ter sido barrada pelo sigilo");
+        assertTrue(falhaEsperada.getMessage().contains("segredo de justiça"), falhaEsperada.getMessage());
+        assertNull(documento, "nenhuma peça deveria ter sido criada");
+    }
+
+    @E("nenhuma peca deve ficar registrada nos autos do processo")
+    public void nenhumaPecaRegistradaNosAutos() {
+        assertTrue(listarDocumentos.executar(numeroProcesso).isEmpty());
+    }
+
+    @E("a tentativa de geracao deve constar na auditoria como negada")
+    public void tentativaDeGeracaoNaAuditoria() {
+        assertTrue(auditoriaJpa.findAll().stream().anyMatch(registro ->
+                        "GERACAO_NEGADA".equals(registro.getTipoEvento())
+                                && "NEGADO".equals(registro.getResultado())
+                                && numeroProcesso.equals(registro.getNumeroProcesso())),
+                "a auditoria de acesso não registrou a geração negada");
     }
 
     // --- Fluxo de aprovacao de documentos ---

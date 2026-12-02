@@ -37,7 +37,7 @@ import java.util.NoSuchElementException;
 /**
  * Casos de uso do controle de acesso aos autos: conceder/revogar acesso ao
  * processo, a maquina de estados da solicitacao e a consulta de auditoria.
- * A leitura em si (Proxy) nao passa por aqui - ver {@link BaixarDocumentoService}
+ * A leitura em si (Proxy) nao passa por aqui - ver {@link school.cesar.praxis.application.usecase.documento.BaixarDocumentoService}
  * e {@code AnexoAppService}.
  */
 @Service

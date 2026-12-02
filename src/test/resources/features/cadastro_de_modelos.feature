@@ -59,8 +59,8 @@ Funcionalidade: Cadastro de modelos de documento
     Quando eu gero a peca pelo modelo "ACORDO_TESTE" sem informar campos
     Entao a peca gerada deve conter "INSTRUMENTO PARTICULAR DE ACORDO"
     E a peca gerada deve conter "firma o presente instrumento."
-    E a peca gerada nao deve conter "EXCELENTISSIMO"
-    E a peca gerada nao deve conter "Vossa Excelencia"
+    E a peca gerada nao deve conter "EXCELENTÍSSIMO"
+    E a peca gerada nao deve conter "Vossa Excelência"
     E a peca gerada nao deve conter "pede deferimento"
     E o tipo da peca gerada deve ser "PECA_AVULSA"
 

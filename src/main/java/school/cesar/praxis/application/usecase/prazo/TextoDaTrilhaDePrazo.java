@@ -1,4 +1,4 @@
-package school.cesar.praxis.application.usecase;
+package school.cesar.praxis.application.usecase.prazo;
 
 import school.cesar.praxis.domain.prazo.AlertaPrazo;
 import school.cesar.praxis.domain.prazo.PeriodoSuspensao;

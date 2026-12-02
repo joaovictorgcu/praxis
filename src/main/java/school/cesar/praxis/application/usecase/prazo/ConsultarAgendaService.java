@@ -1,4 +1,4 @@
-package school.cesar.praxis.application.usecase;
+package school.cesar.praxis.application.usecase.prazo;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

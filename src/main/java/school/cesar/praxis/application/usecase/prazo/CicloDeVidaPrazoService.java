@@ -1,4 +1,4 @@
-package school.cesar.praxis.application.usecase;
+package school.cesar.praxis.application.usecase.prazo;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,7 +101,8 @@ public class CicloDeVidaPrazoService implements
     @Transactional
     public Prazo executar(PrazosUseCases.CancelarPrazo.Comando comando) {
         Prazo prazo = carregar(comando.prazoId());
-        exigirResponsavelOuChefe(prazo, comando.autor(), "cancelar");
+        PrazosUseCases.Autor autor = exigirAutor(comando.autor(), "cancelar");
+        prazo.exigirPermissaoParaEncerrar(autor.oab(), autor.chefe(), "cancelar");
         prazo.cancelar(comando.motivo());
         Prazo salvo = prazos.salvar(prazo);
         registrar(salvo, TipoEventoPrazo.CANCELAMENTO, salvo.getVencimento(), salvo.getVencimento(),
@@ -113,7 +114,8 @@ public class CicloDeVidaPrazoService implements
     @Transactional
     public Prazo executar(PrazosUseCases.ReabrirPrazo.Comando comando) {
         Prazo prazo = carregar(comando.prazoId());
-        exigirResponsavelOuChefe(prazo, comando.autor(), "reabrir");
+        PrazosUseCases.Autor autor = exigirAutor(comando.autor(), "reabrir");
+        prazo.exigirPermissaoParaEncerrar(autor.oab(), autor.chefe(), "reabrir");
         prazo.reabrir(comando.motivo());
         Prazo salvo = prazos.salvar(prazo);
         registrar(salvo, TipoEventoPrazo.REABERTURA, salvo.getVencimento(), salvo.getVencimento(),
@@ -123,7 +125,7 @@ public class CicloDeVidaPrazoService implements
 
     @Override
     @Transactional(readOnly = true)
-    public DetalhePrazo executar(Long prazoId) {
+    public DetalhePrazo executar(Long prazoId, PrazosUseCases.Autor quemConsulta) {
         Prazo prazo = carregar(prazoId);
         LocalDate hoje = relogio.hoje();
         return new DetalhePrazo(
@@ -147,7 +149,8 @@ public class CicloDeVidaPrazoService implements
                 prazo.getResponsavel().oab(),
                 prazo.getAlertasEmitidos(),
                 prazo.getSuspensoes(),
-                historico.doPrazo(prazo.getId()));
+                historico.doPrazo(prazo.getId()),
+                quemConsulta != null && prazo.podeSerEncerradoPor(quemConsulta.oab(), quemConsulta.chefe()));
     }
 
     // --- Apoio ---
@@ -165,20 +168,15 @@ public class CicloDeVidaPrazoService implements
     }
 
     /**
-     * Encerrar ou reabrir muda o que a agenda do escritorio mostra: fica com quem
-     * responde pelo prazo ou com o chefe. Suspender, retomar e dilatar registram
-     * fato processual, que qualquer advogado do escritorio pode lancar.
+     * Cancelar e reabrir exigem saber quem age: a regra de quem pode
+     * (responsavel pelo prazo ou chefe) e do agregado, em
+     * {@link Prazo#exigirPermissaoParaEncerrar}; aqui so se garante que ha alguem.
      */
-    private static void exigirResponsavelOuChefe(Prazo prazo, PrazosUseCases.Autor autor, String operacao) {
+    private static PrazosUseCases.Autor exigirAutor(PrazosUseCases.Autor autor, String operacao) {
         if (autor == null) {
             throw new IllegalArgumentException("informe quem vai " + operacao + " o prazo");
         }
-        boolean responsavel = autor.oab() != null
-                && autor.oab().equalsIgnoreCase(prazo.getResponsavel().oab());
-        if (!responsavel && !autor.chefe()) {
-            throw new IllegalStateException("só o responsável pelo prazo ("
-                    + prazo.getResponsavel().nome() + ") ou o chefe do escritório podem " + operacao + " o prazo");
-        }
+        return autor;
     }
 
     private void registrar(Prazo prazo, TipoEventoPrazo tipo, LocalDate antes, LocalDate depois,

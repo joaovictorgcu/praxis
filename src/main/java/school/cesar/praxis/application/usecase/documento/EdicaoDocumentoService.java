@@ -1,4 +1,4 @@
-package school.cesar.praxis.application.usecase;
+package school.cesar.praxis.application.usecase.documento;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -7,7 +7,6 @@ import school.cesar.praxis.application.port.out.DocumentoRepositorio;
 import school.cesar.praxis.application.port.out.VersaoDocumentoRepositorio;
 import school.cesar.praxis.domain.compartilhado.EventoDeAuditoria;
 import school.cesar.praxis.domain.compartilhado.PoliticaDeLeituraDosAutos;
-import school.cesar.praxis.domain.compartilhado.ProxyDeAcesso;
 import school.cesar.praxis.domain.compartilhado.RegistradorDeAuditoria;
 import school.cesar.praxis.domain.compartilhado.Relogio;
 import school.cesar.praxis.domain.compartilhado.VerificadorDeAcessoAoProcesso;
@@ -108,9 +107,7 @@ public class EdicaoDocumentoService implements
      * habilitada tambem e barrado - sigilo nao tem excecao por cargo.
      */
     private void exigirAcesso(DocumentoGerado documento, String oab) {
-        if (!PoliticaDeLeituraDosAutos.podeLer(documento, oab, verificadorAcesso, relogio.hoje())) {
-            throw new ProxyDeAcesso.AcessoNegadoException("documento " + documento.getId()
-                    + " está em segredo de justiça e a OAB " + oab + " não está habilitada nos autos");
-        }
+        PoliticaDeLeituraDosAutos.exigirLeitura(documento, "documento", documento.getId(), oab,
+                verificadorAcesso, relogio.hoje());
     }
 }

@@ -1,5 +1,6 @@
 package school.cesar.praxis.application.port.in;
 
+import school.cesar.praxis.domain.documento.CampoDaPeca;
 import school.cesar.praxis.domain.documento.DocumentoGerado;
 import school.cesar.praxis.domain.documento.LinhaComparada;
 import school.cesar.praxis.domain.documento.OrigemVersao;
@@ -19,6 +20,11 @@ public interface DocumentosUseCases {
     interface GerarDocumento {
 
         /**
+         * @param oabSolicitante  OAB de quem pede a peca. Em processo sob segredo
+         *                        de justica precisa poder ler os autos (ser o
+         *                        responsavel ou ter acesso ativo ao processo).
+         *                        Nulo e chamada interna, sem usuario: a peca sai
+         *                        em nome do responsavel.
          * @param codigoModelo    modelo cadastrado a usar; nulo cai no gerador
          *                        compilado do {@code tipo}.
          * @param nomeSolicitante quem pediu a peca, para a versao 1 do texto.
@@ -49,6 +55,29 @@ public interface DocumentosUseCases {
         }
 
         DocumentoGerado executar(Comando comando);
+    }
+
+    /**
+     * As pecas que tem gerador compilado e os campos livres que cada uma pede.
+     * A tela de geracao monta o formulario a partir daqui, e a API publica a
+     * mesma lista, para ninguem precisar adivinhar o nome de um campo.
+     */
+    interface ListarPecasCompiladas {
+
+        record PecaCompilada(TipoDocumento tipo, String rotulo, List<CampoDaPeca> campos) {
+        }
+
+        List<PecaCompilada> executar();
+    }
+
+    /**
+     * Campos que o gerador original da peca espera (modelo cadastrado ou peca
+     * compilada), na ordem dele, com o valor usado na ultima geracao - o
+     * formulario de regeneracao.
+     */
+    interface ConsultarCamposDeGeracao {
+
+        Map<String, String> executar(DocumentoGerado documento);
     }
 
     /** Leitura passa pelo Proxy de segredo de justica. */
