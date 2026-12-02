@@ -1,7 +1,24 @@
-# Evidências da Entrega 2
+# Evidências
 
-Saídas reais de execução, para anexar ao relatório. Nada aqui é escrito à mão:
+Saídas reais de execução, para anexar aos relatórios. Nada aqui é escrito à mão:
 cada arquivo é gerado por um teste ou script.
+
+## Motor de prazos e geração de peças
+
+| Arquivo | Gerado por | Precisa de Docker |
+|---|---|---|
+| `e2e-prazos-documentos-<data>.log` | `scripts/e2e-prazos-documentos.sh` - 58 verificações por HTTP contra a aplicação no ar: contagem, ciclo de vida, varredura, geração, download, sigilo, versões e telas | não |
+
+Para refazer: suba a aplicação (`./mvnw spring-boot:run`) e rode
+`bash scripts/e2e-prazos-documentos.sh | tee docs/evidencias/e2e-prazos-documentos-<data>.log`.
+Os `.log` desta pasta não são versionados (`*.log` está no `.gitignore`); a saída de referência
+desse roteiro está no apêndice de
+[`../relatorio-validacao-prazos-documentos.md`](../relatorio-validacao-prazos-documentos.md).
+As capturas de tela usadas na apresentação
+estão em [`../apresentacao/prints`](../apresentacao/prints) e são regeradas por
+[`../apresentacao/capturas.mjs`](../apresentacao/capturas.mjs).
+
+## Entrega 2
 
 | Arquivo | Gerado por | Precisa de Docker |
 |---|---|---|
