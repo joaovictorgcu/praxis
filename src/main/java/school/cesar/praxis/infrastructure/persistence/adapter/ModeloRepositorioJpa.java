@@ -4,7 +4,7 @@ import org.springframework.stereotype.Repository;
 import school.cesar.praxis.application.port.out.ModeloRepositorio;
 import school.cesar.praxis.domain.modelo.CodigoModelo;
 import school.cesar.praxis.domain.modelo.ModeloDocumento;
-import school.cesar.praxis.infrastructure.persistence.mapper.PersistenciaMapper;
+import school.cesar.praxis.infrastructure.persistence.mapper.DocumentoMapper;
 import school.cesar.praxis.infrastructure.persistence.repository.ModeloJpaRepository;
 
 import java.util.List;
@@ -22,22 +22,22 @@ public class ModeloRepositorioJpa implements ModeloRepositorio {
 
     @Override
     public ModeloDocumento salvar(ModeloDocumento modelo) {
-        return PersistenciaMapper.paraDominio(jpa.save(PersistenciaMapper.paraEntidade(modelo)));
+        return DocumentoMapper.paraDominio(jpa.save(DocumentoMapper.paraEntidade(modelo)));
     }
 
     @Override
     public Optional<ModeloDocumento> porCodigo(CodigoModelo codigo) {
-        return jpa.findByCodigo(codigo.valor()).map(PersistenciaMapper::paraDominio);
+        return jpa.findByCodigo(codigo.valor()).map(DocumentoMapper::paraDominio);
     }
 
     @Override
     public Optional<ModeloDocumento> porId(Long id) {
-        return jpa.findById(id).map(PersistenciaMapper::paraDominio);
+        return jpa.findById(id).map(DocumentoMapper::paraDominio);
     }
 
     @Override
     public List<ModeloDocumento> listar() {
-        return jpa.findAll().stream().map(PersistenciaMapper::paraDominio).toList();
+        return jpa.findAll().stream().map(DocumentoMapper::paraDominio).toList();
     }
 
     @Override

@@ -4,7 +4,7 @@ import org.springframework.stereotype.Repository;
 import school.cesar.praxis.application.port.out.DocumentoRepositorio;
 import school.cesar.praxis.domain.documento.DocumentoGerado;
 import school.cesar.praxis.domain.processo.NumeroCnj;
-import school.cesar.praxis.infrastructure.persistence.mapper.PersistenciaMapper;
+import school.cesar.praxis.infrastructure.persistence.mapper.DocumentoMapper;
 import school.cesar.praxis.infrastructure.persistence.repository.DocumentoJpaRepository;
 
 import java.util.List;
@@ -26,26 +26,26 @@ public class DocumentoRepositorioJpa implements DocumentoRepositorio {
 
     @Override
     public DocumentoGerado salvar(DocumentoGerado documento) {
-        return PersistenciaMapper.paraDominio(jpa.save(PersistenciaMapper.paraEntidade(documento)));
+        return DocumentoMapper.paraDominio(jpa.save(DocumentoMapper.paraEntidade(documento)));
     }
 
     @Override
     public DocumentoGerado carregar(Long documentoId) {
         return jpa.findById(documentoId)
-                .map(PersistenciaMapper::paraDominio)
+                .map(DocumentoMapper::paraDominio)
                 .orElseThrow(() -> new NoSuchElementException("documento não encontrado: " + documentoId));
     }
 
     @Override
     public List<DocumentoGerado> porProcesso(NumeroCnj numero) {
         return jpa.findByNumeroProcessoOrderByIdDesc(numero.valor()).stream()
-                .map(PersistenciaMapper::paraDominio)
+                .map(DocumentoMapper::paraDominio)
                 .toList();
     }
 
     @Override
     public List<DocumentoGerado> listar() {
-        return jpa.findAll().stream().map(PersistenciaMapper::paraDominio).toList();
+        return jpa.findAll().stream().map(DocumentoMapper::paraDominio).toList();
     }
 
     @Override

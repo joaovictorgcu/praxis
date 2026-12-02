@@ -5,7 +5,7 @@ import school.cesar.praxis.application.port.out.PrazoRepositorio;
 import school.cesar.praxis.domain.prazo.Prazo;
 import school.cesar.praxis.domain.prazo.SituacaoPrazo;
 import school.cesar.praxis.domain.processo.NumeroCnj;
-import school.cesar.praxis.infrastructure.persistence.mapper.PersistenciaMapper;
+import school.cesar.praxis.infrastructure.persistence.mapper.PrazoMapper;
 import school.cesar.praxis.infrastructure.persistence.repository.PrazoJpaRepository;
 
 import java.time.LocalDate;
@@ -24,33 +24,33 @@ public class PrazoRepositorioJpa implements PrazoRepositorio {
 
     @Override
     public Prazo salvar(Prazo prazo) {
-        return PersistenciaMapper.paraDominio(jpa.save(PersistenciaMapper.paraEntidade(prazo)));
+        return PrazoMapper.paraDominio(jpa.save(PrazoMapper.paraEntidade(prazo)));
     }
 
     @Override
     public Optional<Prazo> porId(Long id) {
-        return jpa.findById(id).map(PersistenciaMapper::paraDominio);
+        return jpa.findById(id).map(PrazoMapper::paraDominio);
     }
 
     @Override
     public List<Prazo> emAberto() {
-        return jpa.findBySituacao(SituacaoPrazo.EM_ABERTO).stream().map(PersistenciaMapper::paraDominio).toList();
+        return jpa.findBySituacao(SituacaoPrazo.EM_ABERTO).stream().map(PrazoMapper::paraDominio).toList();
     }
 
     @Override
     public List<Prazo> porProcesso(NumeroCnj numero) {
         return jpa.findByNumeroProcesso(numero.valor()).stream()
-                .map(PersistenciaMapper::paraDominio)
+                .map(PrazoMapper::paraDominio)
                 .toList();
     }
 
     @Override
     public List<Prazo> agendaAte(LocalDate limite) {
-        return jpa.agendaAte(limite).stream().map(PersistenciaMapper::paraDominio).toList();
+        return jpa.agendaAte(limite).stream().map(PrazoMapper::paraDominio).toList();
     }
 
     @Override
     public List<Prazo> listar() {
-        return jpa.findAll().stream().map(PersistenciaMapper::paraDominio).toList();
+        return jpa.findAll().stream().map(PrazoMapper::paraDominio).toList();
     }
 }

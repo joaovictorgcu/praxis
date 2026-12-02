@@ -114,8 +114,8 @@ public class PublicadorNotificacoesOutbox {
         rabbit.send(RabbitMessagingConfiguration.EXCHANGE,
                 RabbitMessagingConfiguration.ROUTING_KEY, mensagem, confirmacao);
         CorrelationData.Confirm resultado = confirmacao.getFuture().get(timeoutConfirmacaoMs, TimeUnit.MILLISECONDS);
-        if (!resultado.isAck()) {
-            throw new IllegalStateException("RabbitMQ rejeitou a mensagem: " + resultado.getReason());
+        if (!resultado.ack()) {
+            throw new IllegalStateException("RabbitMQ rejeitou a mensagem: " + resultado.reason());
         }
         if (confirmacao.getReturned() != null) {
             throw new IllegalStateException("RabbitMQ não roteou a mensagem para uma fila durável");

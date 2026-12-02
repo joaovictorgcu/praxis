@@ -3,7 +3,7 @@ package school.cesar.praxis.infrastructure.persistence.adapter;
 import org.springframework.stereotype.Repository;
 import school.cesar.praxis.application.port.out.HistoricoDePrazoRepositorio;
 import school.cesar.praxis.domain.prazo.EventoPrazo;
-import school.cesar.praxis.infrastructure.persistence.mapper.PersistenciaMapper;
+import school.cesar.praxis.infrastructure.persistence.mapper.PrazoMapper;
 import school.cesar.praxis.infrastructure.persistence.repository.PrazoEventoJpaRepository;
 
 import java.util.List;
@@ -23,13 +23,13 @@ public class HistoricoDePrazoRepositorioJpa implements HistoricoDePrazoRepositor
         if (evento.id() != null) {
             throw new IllegalArgumentException("a trilha do prazo só acrescenta: evento já gravado (" + evento.id() + ")");
         }
-        return PersistenciaMapper.paraDominio(jpa.save(PersistenciaMapper.paraEntidade(evento)));
+        return PrazoMapper.paraDominio(jpa.save(PrazoMapper.paraEntidade(evento)));
     }
 
     @Override
     public List<EventoPrazo> doPrazo(Long prazoId) {
         return jpa.findByPrazoIdOrderByIdAsc(prazoId).stream()
-                .map(PersistenciaMapper::paraDominio)
+                .map(PrazoMapper::paraDominio)
                 .toList();
     }
 }

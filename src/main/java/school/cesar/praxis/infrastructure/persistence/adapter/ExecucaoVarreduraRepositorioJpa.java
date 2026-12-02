@@ -4,7 +4,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import school.cesar.praxis.application.port.out.ExecucaoVarreduraRepositorio;
 import school.cesar.praxis.domain.prazo.ExecucaoVarredura;
-import school.cesar.praxis.infrastructure.persistence.mapper.PersistenciaMapper;
+import school.cesar.praxis.infrastructure.persistence.mapper.PrazoMapper;
 import school.cesar.praxis.infrastructure.persistence.repository.VarreduraExecucaoJpaRepository;
 
 import java.util.List;
@@ -21,13 +21,13 @@ public class ExecucaoVarreduraRepositorioJpa implements ExecucaoVarreduraReposit
 
     @Override
     public ExecucaoVarredura registrar(ExecucaoVarredura execucao) {
-        return PersistenciaMapper.paraDominio(jpa.save(PersistenciaMapper.paraEntidade(execucao)));
+        return PrazoMapper.paraDominio(jpa.save(PrazoMapper.paraEntidade(execucao)));
     }
 
     @Override
     public List<ExecucaoVarredura> ultimas(int limite) {
         return jpa.findAllByOrderByIniciadaEmDescIdDesc(PageRequest.of(0, limite)).stream()
-                .map(PersistenciaMapper::paraDominio)
+                .map(PrazoMapper::paraDominio)
                 .toList();
     }
 }

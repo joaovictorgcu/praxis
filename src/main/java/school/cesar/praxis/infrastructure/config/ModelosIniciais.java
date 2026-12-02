@@ -46,17 +46,17 @@ public class ModelosIniciais implements SmartInitializingSingleton {
                 null,
                 new TextoModelo("""
                         DOS FATOS
-                        {{cliente}} celebrou contrato de locacao do imovel situado em \
+                        {{cliente}} celebrou contrato de locação do imóvel situado em \
                         {{enderecoImovel}}, na comarca de {{comarca}}.
-                        O locatario deixou de pagar os alugueis, acumulando {{valorDivida}}.
+                        O locatário deixou de pagar os aluguéis, acumulando {{valorDivida}}.
 
                         DO DIREITO
-                        Aplica-se a Lei 8.245/91, que autoriza a cobranca dos alugueis vencidos."""),
+                        Aplica-se a Lei 8.245/91, que autoriza a cobrança dos aluguéis vencidos."""),
                 new TextoModelo("""
                         DOS PEDIDOS
-                        a) a citacao do reu para pagar ou contestar;
-                        b) a condenacao ao pagamento de {{valorDivida}}, com correcao e juros;
-                        c) a condenacao em custas e honorarios sucumbenciais."""),
+                        a) a citação do réu para pagar ou contestar;
+                        b) a condenação ao pagamento de {{valorDivida}}, com correção e juros;
+                        c) a condenação em custas e honorários sucumbenciais."""),
                 true));
 
         modelos.salvar(new ModeloDocumento(
@@ -66,14 +66,14 @@ public class ModelosIniciais implements SmartInitializingSingleton {
                 "Instrumento particular de acordo",
                 new TextoModelo("""
                         As partes, sendo {{cliente}} de um lado e {{outraParte}} de outro, \
-                        ajustam a composicao amigavel do litigio referente ao processo {{processo}}.
+                        ajustam a composição amigável do litígio referente ao processo {{processo}}.
 
-                        O valor ajustado e de {{valorAcordo}}, a ser pago em {{formaPagamento}}."""),
+                        O valor ajustado é de {{valorAcordo}}, a ser pago em {{formaPagamento}}."""),
                 new TextoModelo("""
-                        CLAUSULAS FINAIS
-                        a) o cumprimento do acordo extingue a obrigacao discutida;
-                        b) as partes dao reciproca quitacao;
-                        c) elegem o foro da comarca de {{comarca}} para dirimir duvidas."""),
+                        CLÁUSULAS FINAIS
+                        a) o cumprimento do acordo extingue a obrigação discutida;
+                        b) as partes dão recíproca quitação;
+                        c) elegem o foro da comarca de {{comarca}} para dirimir dúvidas."""),
                 false));
     }
 }
