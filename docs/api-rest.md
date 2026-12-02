@@ -12,14 +12,31 @@ POST /api/processos/{numero}/andamentos        registra andamento (dispara Obser
 GET  /api/processos/{numero}/linha-do-tempo    timeline cronológica (Iterator)
 
 POST /api/prazos                               abre prazo (calcula vencimento pela Strategy)
-GET  /api/prazos/agenda?ate=YYYY-MM-DD         agenda ordenada por vencimento
+GET  /api/prazos/{id}                          ficha: contagem, suspensões, trilha e podeEncerrar (para quem está logado)
+GET  /api/prazos/agenda?ate=YYYY-MM-DD         agenda ordenada por vencimento (sem "ate": hoje + 30 dias)
+POST /api/prazos/{id}/suspender                {inicio, motivo}       congela o saldo (CPC art. 221)
+POST /api/prazos/{id}/retomar                  {retomada}             restitui o saldo e recalcula o vencimento
+POST /api/prazos/{id}/dilatar                  {dias, fundamento}     soma dias (CPC art. 139, VI)
 POST /api/prazos/{id}/cumprir                  registra cumprimento
-POST /api/prazos/varredura?hoje=YYYY-MM-DD     roda o motor de prazos
+POST /api/prazos/{id}/cancelar                 {motivo}               só o responsável pelo prazo ou o chefe
+POST /api/prazos/{id}/reabrir                  {motivo}               só o responsável pelo prazo ou o chefe
+POST /api/prazos/varredura?hoje=YYYY-MM-DD     roda o motor de prazos (sem "hoje": a data do relógio)
+GET  /api/prazos/varreduras?limite=10          execuções gravadas da varredura
 
-POST /api/documentos                           gera peça (campo codigoModelo opcional escolhe o modelo)
+GET  /api/documentos/pecas                     peças com gerador compilado e os campos que cada uma pede
+POST /api/documentos                           gera peça (campo codigoModelo opcional escolhe o modelo);
+                                                em processo sigiloso, 403 se a OAB da sessão não tem acesso aos autos
 GET  /api/documentos?processo=                 lista peças
-GET  /api/documentos/{id}                      baixa a peça (passa pelo Proxy; exige sessão, usa sempre a OAB
-                                                dela; 401 sem sessão, 403 se a OAB não estiver habilitada)
+GET  /api/documentos/{id}                      baixa a peça em text/plain;charset=UTF-8, como anexo .txt (passa pelo
+                                                Proxy; exige sessão, usa sempre a OAB dela; 401 sem sessão, 403 se a
+                                                OAB não estiver habilitada)
+PUT  /api/documentos/{id}/conteudo             {conteudo, resumo}     edita o texto: nova versão
+POST /api/documentos/{id}/regenerar            {campos}               refaz pelo gerador original: nova versão
+GET  /api/documentos/{id}/versoes              metadados das versões (exige sessão)
+GET  /api/documentos/{id}/versoes/{n}          texto de uma versão (Proxy)
+GET  /api/documentos/{id}/comparar?de=&para=   comparação linha a linha entre duas versões (Proxy)
+POST /api/documentos/{id}/versoes/{n}/restaurar  texto da versão n vira versão nova
+DELETE /api/documentos/{id}                    exclui rascunho nunca revisado (quem gerou ou o chefe)
 
 POST   /api/modelos                            cadastra modelo de peça (corpo e pedidos com {{campo}})
 GET    /api/modelos                            lista modelos e os campos que cada um espera
@@ -78,12 +95,16 @@ A OAB de quem age **vem sempre da sessão**, nunca do corpo nem de parâmetro de
 
 Os downloads de peça e anexo **deixaram de aceitar `?oab=`**: antes, um chamador anônimo que soubesse o id e uma OAB habilitada lia autos sigilosos sem nunca ter feito login - o `GET` era aberto por decisão de projeto e o parâmetro era campo livre. Agora os dois exigem sessão (`401` sem ela) e usam sempre a OAB de quem está logado, nunca uma informada na requisição - um `?oab=` enviado é simplesmente ignorado.
 
+**Gerar peça em processo sob segredo de justiça exige poder ler os autos**: a peça leva dados deles e quem a gera entra na lista de OABs habilitadas. `POST /api/documentos` responde `403` quando a OAB da sessão não é a do responsável nem tem acesso ativo ao processo, e a tentativa fica na auditoria como `GERACAO_NEGADA`. O escritório logado (chefe, sem OAB própria) também é barrado: sigilo não tem exceção por cargo.
+
+Corpo que não passa na validação declarada em `POST /api/prazos` e `POST /api/prazos/{id}/dilatar` responde `400` no mesmo formato das demais recusas, citando cada campo: `{"erro":"campo inválido: descricao é obrigatória; quantidadeDias deve ser maior que zero"}`. Campo obrigatório **ausente** recebe a mesma resposta - `{"erro":"campo inválido: fatal é obrigatório (true ou false); quantidadeDias é obrigatória"}` -, e não a mensagem interna do leitor de JSON. As mensagens são fixas (não dependem do idioma do servidor) e conferidas por `PrazoHttpTest.corpoInvalido`. JSON malformado e enum desconhecido continuam respondendo `400` com `"parâmetro inválido: ..."`, pelo tratador comum a todos os módulos.
+
 A decisão "pode ler?" passa pela `PoliticaDeLeituraDosAutos`, usada pelo Proxy: processo público, sempre sim; em segredo de justiça, a OAB precisa estar habilitada nesta peça/anexo (como antes) **ou** ter acesso ativo e não expirado ao processo inteiro, concedido direto (`POST /api/acessos`) ou por solicitação aprovada. Toda tentativa de leitura - permitida ou negada - entra na auditoria (`GET /api/auditoria`), junto com concessões, revogações, aprovações e negações.
 
 Numa sessão de terminal, o ritual é logar e reusar o cookie:
 
 ```bash
-curl -c praxis.jar -d 'email=admin&senha=123' localhost:8080/login
+curl -c praxis.jar -d 'email=admin@praxis.adv.br&senha=123' localhost:8080/login
 csrf=$(curl -s -b praxis.jar -c praxis.jar localhost:8080/painel \
   | grep -o 'name="_csrf" value="[^"]*"' | head -1 | cut -d'"' -f4)
 

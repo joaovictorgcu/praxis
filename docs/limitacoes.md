@@ -18,6 +18,10 @@ Limites conhecidos, ditos abertamente - todos com um ponto de troca identificado
 - Os avisos listados na administração são a fila em memória do `NotificadorPainel` (200 últimos, por instância): somem no restart e não são histórico.
 - O foro dos feriados é único e vem de propriedade (`praxis.foro.*`), não de cada processo: o `Processo` guarda a comarca, mas não a UF. Feriado por processo exigiria derivar a UF do código do tribunal no número CNJ.
 - O cadastro de feriados é mantido em memória pelo adaptador (`FeriadoRepositorioJpa`), porque o calendário pergunta dia a dia ao percorrer um prazo. A escrita descarta o cache na hora na instância que gravou; as demais conferem a assinatura da tabela no banco a cada 1 s (`praxis.feriados.cache-verificacao-ms`) - consistência eventual com atraso limitado.
+- A peça é texto puro: nasce em memória, fica em `documento.conteudo` e sai como `.txt`. Não há arquivo em disco, nem PDF ou DOCX (previstos para a Release 2 no mapa de histórias).
+- Os casos de uso de prazos e peças devolvem o agregado (`Prazo`, `DocumentoGerado`) à apresentação, e não um DTO: a tela consegue chamar método do agregado. Trocar por DTO de saída isolaria melhor, mas não muda comportamento.
+- O carimbo de hora da auditoria de leitura (`ProxyDeAcesso`) e do histórico de aprovação (`DocumentoGerado`) usa o relógio do sistema, não o `Relogio` do domínio.
+- Os modelos de exemplo só são gravados em banco vazio: base que já existe mantém o texto antigo deles.
 - O modelo de documento define corpo e pedidos, não a ordem das seções: o esqueleto é regra do domínio. Modelo que precise de estrutura própria exigiria nova subclasse de `GeradorDocumento`.
 - Modelos não têm versão. Editar o modelo não afeta peça já gerada (o documento persiste o conteúdo), mas o histórico do próprio modelo não é guardado.
 - Os campos do modelo são texto simples, sem tipo nem obrigatoriedade: campo esquecido sai como `(nome a preencher)` na peça, e não barra a geração.

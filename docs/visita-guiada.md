@@ -203,8 +203,9 @@ Cada regra abaixo tem teste de unidade ou cenário BDD. Artigos citados são do 
 
 **Peças (geração de documentos)**
 - Toda peça tem o mesmo **esqueleto**: cabeçalho, endereçamento, qualificação, corpo, pedidos e assinatura com nome e OAB do responsável. A ordem é regra do domínio e não pode ser alterada por modelo.
-- Tipos compilados: **petição inicial** (fatos, direito), **contestação** (preliminares, mérito) e **procuração ad judicia** (poderes especiais; não se endereça ao juízo). **Peça avulsa** é o tipo dos modelos que não são nenhum dos três.
+- Tipos compilados: **petição inicial** (fatos, direito, valor da causa, pedido principal), **contestação** (preliminares, mérito) e **procuração ad judicia** (qualificação do outorgante, poderes especiais; não se endereça ao juízo). Cada peça declara os campos que pede, e a tela mostra um campo para cada um. **Peça avulsa** é o tipo dos modelos que não são nenhum dos três.
 - A peça **herda o segredo de justiça** do processo e a lista de OABs habilitadas no momento da geração; a OAB de quem gerou entra na lista.
+- Em processo sigiloso, **só gera peça quem pode ler os autos**: o responsável ou a OAB com acesso ao processo concedido pelo chefe. A tentativa barrada fica na auditoria.
 - Leitura de peça sigilosa só por **OAB habilitada** — na tela (OAB da sessão) e na API (`403`). Peça sigilosa exige ao menos uma OAB habilitada; não se revoga a última.
 - O tipo da peça registrada vem do **gerador** (modelo ou compilado), não do que o usuário pediu.
 - Gerar peça avisa o advogado responsável.

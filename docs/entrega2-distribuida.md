@@ -277,4 +277,4 @@ os números do compose saem do script, no ambiente da apresentação.
 | `AgendaConsistenciaDistribuidaTest` | 16 reservas simultâneas, 1 aceita |
 | `OutboxResilienciaTest` | broker fora/volta, nack, fila não trava, 2 workers sem duplicar, redelivery idempotente |
 | `FeriadoCacheEntreInstanciasTest` | feriado gravado numa instância vale na outra |
-| `MigracaoFlywayTest` | migrações V1-V11 aplicadas e validadas pelo Hibernate |
+| `MigracaoFlywayTest` | migrações V1-V12 aplicadas e validadas pelo Hibernate |

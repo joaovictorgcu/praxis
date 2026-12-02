@@ -23,7 +23,9 @@ Termos usados pelo advogado, e usados no código com o mesmo significado — sem
 | **Prazo fatal** | Prazo cuja perda extingue o direito (preclusão) | `Prazo.isFatal()` |
 | **Termo inicial** | Primeiro dia da contagem — o dia útil seguinte à intimação (CPC art. 224) | `ContagemDiasUteis.calcularVencimento` |
 | **Dias úteis / dias corridos** | Os dois regimes legais de contagem (CPC art. 219 × leis especiais) | `RegimeContagem`, `ContagemPrazoStrategy` |
-| **Recesso forense** | Suspensão de prazos entre 20/12 e 20/01 (CPC art. 220) | `CalendarioForense.isDiaUtil` |
+| **Recesso forense** | Suspensão de prazos entre 20/12 e 20/01 (CPC art. 220) | `domain.prazo.RecessoForense` (regra do `CalendarioForense`) |
+| **Suspensão / dilação do prazo** | Fatos processuais que mudam o vencimento vigente (CPC arts. 221 e 139, VI) | `Prazo.suspender`, `Prazo.retomar`, `Prazo.dilatar` |
+| **Campo da peça** | O que a peça pede a quem a gera, além dos dados dos autos | `domain.documento.CampoDaPeca`, `GeradorDocumento.camposEsperados()` |
 | **Calendário forense** | Dias sem expediente: fim de semana, feriado, recesso | `domain.prazo.CalendarioForense` |
 | **Cumprir prazo** | Protocolar a peça e encerrar o prazo | `Prazo.cumprir(LocalDate)` |
 | **Peça** | Documento processual (petição inicial, contestação, procuração) | `domain.documento.GeradorDocumento`, `TipoDocumento` |
@@ -74,15 +76,15 @@ Relações no mapa de contextos (arquivo `docs/praxis.cml`):
 1. Chega a intimação → `RegistrarAndamento` (Observer avisa o responsável).
 2. `AbrirPrazo` calcula o vencimento pela `ContagemPrazoStrategy` do regime escolhido. O vencimento é **congelado**: mudança de calendário não move prazo já lançado.
 3. Todo dia útil às 7h, `VarreduraDePrazosJob` chama `VarrerPrazos` (o mesmo caso de uso do endpoint manual).
-4. `MotorDePrazos` calcula os dias contáveis restantes e a `PoliticaDeAlerta` deriva o nível: `ATENCAO` (≤5), `URGENTE` (≤3), `CRITICO` (≤1), `VENCE_HOJE` (0 ou vencido). Sempre o nível **mais severo** aplicável.
+4. `MotorDePrazos` calcula os dias contáveis restantes e a `PoliticaDeAlerta` deriva o nível: `ATENCAO` (≤5), `URGENTE` (≤3), `CRITICO` (≤1), `VENCE_HOJE` (0). Prazo em aberto depois do vencimento tem marco próprio, `VENCIDO` (aviso de perda). Sempre o nível **mais severo** aplicável.
 5. O nível é registrado no agregado e persistido: **cada marco é notificado uma única vez**, então rodar a varredura duas vezes no mesmo dia não gera aviso repetido.
 6. O evento vai ao Observer, que monta a `Notificacao` e entrega pela cadeia de Decorators: painel → e-mail → trilha de auditoria em banco.
 7. `CumprirPrazo` tira o prazo da varredura.
 
 ### Geração de documentos por template
 
-1. `GerarDocumento` carrega o processo e escolhe o `GeradorDocumento` pelo tipo.
-2. O `gerar()` é `final` (Template Method): a ordem cabeçalho → endereçamento → qualificação → corpo → pedidos → assinatura é regra do domínio. `Procuracao` sobrescreve os hooks porque procuração não se endereça ao juízo.
+1. `GerarDocumento` carrega o processo, confere se quem pede pode ler os autos (em segredo de justiça, só o responsável ou a OAB com acesso ativo ao processo) e escolhe o `GeradorDocumento`: o modelo cadastrado, se houver código, ou a peça compilada do tipo.
+2. O `gerar()` é `final` (Template Method): a ordem cabeçalho → endereçamento → qualificação → corpo → pedidos → assinatura é regra do domínio. Cada gerador declara os campos livres que usa (`camposEsperados()`), e é dali que a tela de geração monta o formulário. `Procuracao` sobrescreve os hooks porque procuração não se endereça ao juízo.
 3. O `DocumentoGerado` nasce com o segredo de justiça do processo e a lista de OABs habilitadas.
 4. A leitura nunca é direta: `BaixarDocumento` embrulha o repositório no `DocumentoProxy` com a OAB do solicitante. Sem OAB, ou OAB não habilitada em processo sigiloso, o acesso é negado antes de o conteúdo sair da camada de persistência.
 5. O responsável é avisado da geração pelo mesmo Observer.

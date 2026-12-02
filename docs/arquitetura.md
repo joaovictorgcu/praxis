@@ -10,14 +10,18 @@ Arquitetura limpa, DDD nos quatro niveis, padroes de projeto, front, seguranca e
 
 ```
 presentation/   REST (/api/**) e web Thymeleaf (/painel/**, login e guarda de sessão) — só traduz HTTP em caso de uso
-application/    port/in (casos de uso), port/out (repositórios), usecase (orquestração)
+application/    port/in (casos de uso), port/out (repositórios), usecase (orquestração; prazos e peças em usecase/prazo e usecase/documento)
 domain/         processo, prazo, documento, modelo, anexo, feriado, notificacao, honorario, usuario, compartilhado — Java puro
 infrastructure/ persistence (JPA + mappers + adapters), notificacao, scheduler, seguranca (PBKDF2), config
 ```
 
-A regra de dependência é fácil de enunciar e fácil de verificar: **nada no `domain` importa Spring ou JPA**. As entidades JPA vivem em `infrastructure.persistence.entity` e o `PersistenciaMapper` traduz nos dois sentidos; quem instancia e liga as classes de domínio é `infrastructure.config.DominioConfig`.
+A regra de dependência é fácil de enunciar e fácil de verificar: **nada no `domain` importa Spring ou JPA**. As entidades JPA vivem em `infrastructure.persistence.entity` e os tradutores de `infrastructure.persistence.mapper` convertem nos dois sentidos (`PrazoMapper` e `DocumentoMapper` para prazos e peças, `PersistenciaMapper` para os demais agregados); quem instancia e liga as classes de domínio é `infrastructure.config.DominioConfig`.
 
 Na prática, isso significa que a regra do art. 219 do CPC é testável sem subir Spring, sem banco e sem HTTP.
+
+A mesma regra vale no sentido contrário: `presentation` fala com os casos de uso (`application.port.in`) e com o domínio, nunca com uma classe de `infrastructure`. Os avisos do painel, por exemplo, chegam às telas pelo contrato de domínio `MuralDeAvisos`, implementado pelo `NotificadorPainel`.
+
+O detalhamento das duas funcionalidades centrais — onde cada regra mora, o caminho de cada dado e a matriz de rastreabilidade — está em [`prazos-e-documentos.md`](prazos-e-documentos.md).
 
 ### DDD nos quatro níveis
 
@@ -75,9 +79,16 @@ Uma folha de estilo (`/css/praxis.css`), um arquivo de comportamento (`/js/praxi
 ## Testes e BDD
 
 ```
-53 scenarios (53 passed)
-481 steps (481 passed)
-Tests run: 174, Failures: 0, Errors: 0
+94 cenários BDD (93 aprovados), em 14 arquivos .feature
+Tests run: 384, Failures: 2, Errors: 0     (./mvnw verify em 02/12/2026, mais 13 testes de integração)
+```
+
+As 2 falhas são de audiências (`CadastrosRelacionadosHttpTest.criaPartesEAudienciasPelaTela` e o cenário
+"Editar uma audiência válida"): os dois testes não acompanharam a migração V12, que tornou cliente e parte
+contrária obrigatórios. Detalhe em [`relatorio-validacao-prazos-documentos.md`](relatorio-validacao-prazos-documentos.md).
+
+```
+.\mvnw.cmd verify "-Dmaven.test.failure.ignore=true"     (segue até os testes de integração e a cobertura)
 ```
 
 Os cenários são escritos em português, em [`src/test/resources/features`](../src/test/resources/features), e automatizados com Cucumber + Spring (`src/test/java/school/cesar/praxis/bdd`). Os steps exercitam os casos de uso reais contra o banco, não dublês.

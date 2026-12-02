@@ -21,6 +21,8 @@ Escritório perde causa por **prazo** e perde tempo por **retrabalho**.
 
 Só é preciso um **JDK 17 ou mais novo** no `PATH` (confira com `java -version`). O Maven vem no wrapper e o banco é H2 em memória: não há mais nada para instalar nem configurar.
 
+Este é o modo de **desenvolvimento**, num processo só. A versão distribuída (PostgreSQL, RabbitMQ, duas instâncias e worker) sobe com `docker compose`: veja [Entrega 2](#entrega-2---execução-distribuída).
+
 ```bash
 # Linux, macOS ou Git Bash
 ./mvnw spring-boot:run
@@ -37,12 +39,12 @@ A aplicação sobe com um escritório de mentira montado (processos, prazos em e
 
 | Papel | Usuário | Senha | OAB |
 |---|---|---|---|
-| Chefe (admin) | `admin` | `123` | ADMIN |
-| Chefe | `carla.mendes` | `praxis123` | PE00001 |
-| Advogada | `ana.souza` | `praxis123` | PE12345 |
-| Advogado | `bruno.carvalho` | `praxis123` | PE54321 |
+| Chefe (admin) | `admin@praxis.adv.br` | `123` | ADMIN |
+| Chefe | `carla.mendes@praxis.adv.br` | `praxis123` | PE00001 |
+| Advogada | `ana.souza@praxis.adv.br` | `praxis123` | PE12345 |
+| Advogado | `bruno.carvalho@praxis.adv.br` | `praxis123` | PE54321 |
 
-Sem `@`, o sistema completa o domínio. Ana responde pelo processo público; Bruno, pelo que corre em segredo de justiça. Entre como `admin` para ver tudo e depois como `ana.souza` para sentir o que um advogado *não* pode fazer.
+Digite o e-mail completo: o campo de login é do tipo e-mail. Ana responde pelo processo público; Bruno, pelo que corre em segredo de justiça. Entre como admin para ver tudo e depois como Ana para sentir o que um advogado *não* pode fazer.
 
 Console do banco em `/h2-console` (JDBC `jdbc:h2:mem:praxis`, usuário `sa`, sem senha).
 
@@ -78,6 +80,52 @@ Por que cada serviço existe separado:
 
 Não transformamos o sistema em microsserviços: as regras de negócio continuam
 em um único artefato, e só a entrega de notificações ganhou um processo próprio.
+
+### Banco de dados por modo de execução
+
+| Como sobe | Banco | Esquema |
+|---|---|---|
+| `mvnw spring-boot:run` / `java -jar` (sem perfil) | H2 em memória, zera a cada subida | Hibernate (`ddl-auto=update`) |
+| `docker compose up` (perfil `prod`) | PostgreSQL 16 do container `postgres`, volume `postgres-data` | Flyway, migrações V1 a V12; Hibernate só valida |
+| CI (GitHub Actions) | PostgreSQL 16 de serviço | Flyway, como no compose |
+| Render (`render.yaml`) | PostgreSQL gerenciado, via `PRAXIS_DB_*` | Flyway |
+
+No perfil `prod` a conexão vem de `PRAXIS_DB_URL` (ou `PRAXIS_DB_HOST`/`PORT`/`NAME`),
+`PRAXIS_DB_USER` e `PRAXIS_DB_PASSWORD`. Para consultar o banco do compose:
+
+```powershell
+docker compose exec postgres psql -U praxis -d praxis
+```
+
+### O papel do RabbitMQ
+
+O RabbitMQ é o broker de mensagens: recebe mensagens de quem produz, guarda em
+filas e entrega a quem consome, sem que os dois precisem estar no ar ao mesmo
+tempo. No praxis ele carrega os avisos de prazo:
+
+1. A varredura decide que um prazo está em risco e o app grava o aviso em
+   `notificacao_outbox`, na mesma transação do alerta. **O app não fala com o
+   RabbitMQ**, então broker fora não derruba nem atrasa a tela.
+2. O worker lê o outbox e publica no exchange `praxis.notifications` (routing
+   key `email.requested`). A mensagem leva só o `evento_id`.
+3. O RabbitMQ guarda a mensagem na fila durável `praxis.notifications.email`,
+   em disco, e confirma ao worker (publisher confirm). Só então a linha do
+   outbox é marcada como publicada.
+4. O consumidor do worker pega a mensagem, grava a entrega em
+   `notificacao_entrega` (o e-mail é simulado) e só depois dá o ack.
+5. Se o consumo falhar 3 vezes, a mensagem vai pela dead-letter exchange
+   `praxis.notifications.dead` para a fila `praxis.notifications.email.dead`,
+   para inspeção.
+
+O que o broker resolve: **desacopla** quem gera o alerta de quem o entrega,
+serve de **buffer** quando a entrega fica lenta ou cai, dá **entrega
+confiável** (fila durável, ack, retry, dead-letter) e permite **escalar**
+consumidores na mesma fila, cada mensagem indo para um só. Publicação e
+consumo estão hoje no mesmo processo (`worker`), mas a fila já separa as duas
+pontas: o consumo pode virar outro serviço sem mudar quem publica.
+
+Painel do broker em <http://localhost:15672> (`praxis` / `praxis-local-only`),
+aba **Queues and Streams**.
 
 ### Rodar
 
@@ -239,6 +287,33 @@ motor só paraleliza a partir de 256 prazos.
 
 Detalhes completos em [Entrega 2](docs/entrega2-distribuida.md).
 
+### Evidências
+
+Saídas reais de testes e scripts ficam em [`docs/evidencias/`](docs/evidencias/).
+Com o compose de pé e o banco novo (`docker compose down -v; docker compose up --build -d`),
+gere as que dependem do Docker nesta ordem:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\demo-falha.ps1
+powershell -ExecutionPolicy Bypass -File scripts\feriado-entre-instancias.ps1
+powershell -ExecutionPolicy Bypass -File scripts\benchmark-distribuido.ps1
+```
+
+### Limites conhecidos da versão distribuída
+
+- **PostgreSQL é ponto único de falha.** Priorizamos consistência a
+  disponibilidade: sem o banco, app e worker param de gravar. Réplica com
+  failover seria o passo seguinte.
+- **Sessão HTTP por instância e sem balanceador.** Se o `app` cair, o `app2`
+  continua atendendo, mas quem estava logado no `app` entra de novo.
+- **Lock global da agenda.** Reservas de salas diferentes também se
+  enfileiram: é o custo da consistência forte, medido no benchmark distribuído.
+  Lock por sala é a evolução.
+- **Freio de força bruta do login por instância.** Alternando `app` e `app2`,
+  quem ataca ganha o dobro de tentativas.
+
+Lista completa em [`docs/limitacoes.md`](docs/limitacoes.md).
+
 ## As telas
 
 | | |
@@ -253,7 +328,7 @@ O percurso completo, tela a tela, com as regras que o domínio faz cumprir: [`do
 
 ## Como é construído
 
-**Stack:** Java 17 · Spring Boot 4.1.1 (WebMVC, Data JPA, Validation, Thymeleaf) · H2 (dev/test) · PostgreSQL + Flyway (prod) · JUnit 5 · Cucumber 7 · JaCoCo · Maven Wrapper.
+**Stack:** Java 17 · Spring Boot 4.1.1 (WebMVC, Data JPA, Validation, Thymeleaf) · H2 (dev/test) · PostgreSQL + Flyway (prod) · RabbitMQ (Spring AMQP) · Docker Compose · JUnit 5 · Cucumber 7 · JaCoCo · Maven Wrapper.
 
 ![Arquitetura do praxis: as camadas presentation, application, domain e infrastructure, com as setas de dependência apontando para dentro](docs/arquitetura.svg)
 
@@ -284,7 +359,7 @@ Três camadas, todas em `./mvnw test`:
 |---|---|---|
 | Domínio | `src/test/java/.../domain` | Regra pura, sem Spring, banco ou HTTP |
 | Contrato HTTP | `src/test/java/.../*HttpTest.java` (MockMvc) | Corpo, status de erro e garantias de front e de sessão |
-| BDD | 12 `.feature` com 78 cenários em [`src/test/resources/features`](src/test/resources/features) | Os casos de uso reais contra o banco, não dublês |
+| BDD | 14 `.feature` com 94 cenários em [`src/test/resources/features`](src/test/resources/features) | Os casos de uso reais contra o banco, não dublês |
 
 Os cenários são escritos em português e cobrem acesso ao painel, motor de prazos, geração de documentos, aprovação, feriados, modelos, anexos, agenda, honorários, distribuição e controle de acesso aos autos sigilosos.
 
@@ -302,9 +377,15 @@ O [workflow de CI](.github/workflows/build.yml) roda `verify` com piso de cobert
 | [`docs/visita-guiada.md`](docs/visita-guiada.md) | As telas em uso e as regras que o domínio faz cumprir |
 | [`docs/arquitetura.md`](docs/arquitetura.md) | Arquitetura limpa, DDD nos 4 níveis, padrões, front, segurança e testes |
 | [`docs/api-rest.md`](docs/api-rest.md) | Contrato HTTP, com exemplos que mostram as regras funcionando |
+| [`docs/entrega2-distribuida.md`](docs/entrega2-distribuida.md) | Relatório da Entrega 2: arquitetura, mensageria, paralelismo, benchmark, consistência e falhas |
+| [`docs/roteiro-demonstracao.md`](docs/roteiro-demonstracao.md) | Roteiro da apresentação ao vivo da Entrega 2 |
+| [`docs/evidencias/`](docs/evidencias/) | Logs reais dos benchmarks e das demonstrações |
 | [`docs/limitacoes.md`](docs/limitacoes.md) | O que esta entrega ainda não faz, e onde trocar |
 | [`docs/dominio.md`](docs/dominio.md) | Descrição do domínio e linguagem onipresente |
 | [`docs/mapa-historia-usuario.md`](docs/mapa-historia-usuario.md) | Mapa da história do usuário |
 | [`docs/praxis.cml`](docs/praxis.cml) | Subdomínios em Context Mapper |
 | [`docs/prototipos/`](docs/prototipos/) | As capturas usadas aqui, e o script que as regera |
+| [`docs/prazos-e-documentos.md`](docs/prazos-e-documentos.md) | Motor de prazos e geração de peças por dentro: onde cada regra mora, o caminho de cada dado, matriz requisito → código → teste |
+| [`docs/relatorio-validacao-prazos-documentos.md`](docs/relatorio-validacao-prazos-documentos.md) | O que foi testado nessas duas funcionalidades, com que resultado, e o que foi corrigido |
+| [`docs/apresentacao/`](docs/apresentacao/) | Slides (PDF e PPTX), roteiro de fala, roteiro da demonstração e perguntas prováveis |
 | [`docs/declaracao-uso-ia.md`](docs/declaracao-uso-ia.md) | Declaração de uso de IA por participante |

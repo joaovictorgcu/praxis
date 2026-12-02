@@ -529,3 +529,58 @@ que dependem do Docker (`demo-falha`, `benchmark-distribuido`,
 `feriado-entre-instancias`) não foram executados nesta máquina, que não tem
 Docker: os números deles saem da execução no ambiente da apresentação, e
 nenhum foi inventado no relatório.
+
+### Revisão do motor de prazos e da geração de peças, e apresentação técnica — João Victor Uchôa
+
+Ferramenta: Claude Code (modelo Claude Fable 5.2), no terminal, com acesso ao repositório.
+A IA leu o código, subiu a aplicação, executou testes e requisições HTTP, propôs e aplicou as
+alterações e montou a apresentação; o diff fica para a minha revisão antes do commit.
+
+#### Prompt
+
+Um único pedido, longo, com este roteiro: (1) entender o projeto antes de alterar; (2) levantar
+todas as funcionalidades da minha parte (motor de prazos e geração de documentos) e montar a
+matriz requisito → implementação → teste; (3) completar e validar o que estivesse incompleto, sem
+inventar regra jurídica nem requisito; (4) reorganizar a minha parte com Clean Architecture e DDD,
+sem reorganização superficial e sem quebrar contratos; (5) produzir uma apresentação técnica em
+PDF, com fonte editável, rastreável ao código real; (6) validar tudo e relatar o que ficou pendente.
+
+#### O que a IA encontrou e foi aceito
+
+| Achado | Evidência | Correção |
+|---|---|---|
+| Advogada sem acesso gerava peça em processo sigiloso e se habilitava nela | Requisição real: `POST /api/documentos` devolvia 200 | Geração exige poder ler os autos; recusa na auditoria |
+| Tela de geração sem valor da causa, pedido principal e qualificação do outorgante | Gerador lia 4 campos; o template oferecia 2 | `CampoDaPeca` declarado pelo gerador; tela, API e regeneração leem dali |
+| Peças com palavras sem acento | Texto baixado | Texto corrigido |
+| Regras de permissão no controller e no serviço | Leitura do código | `Prazo.podeSerEncerradoPor`, `DocumentoGerado.podeSerExcluidoPor`, `admiteEdicao` |
+| Controller dependia de classe de infraestrutura; datas por `LocalDate.now()` | Imports | Contrato `MuralDeAvisos`; `Relogio` nos controllers |
+| Mapper de 844 linhas, controller do painel com três assuntos, casos de uso sem fatia | Tamanho e conteúdo dos arquivos | `PrazoMapper`/`DocumentoMapper`, `AgendaWebController`/`DocumentoWebController`, `usecase/prazo` e `usecase/documento` |
+| Testes "não deve conter" que nunca falhavam | Texto sem acento que a peça nunca teve | Asserções corrigidas |
+| Campo obrigatório ausente em `POST /api/prazos` devolvia a mensagem interna do leitor de JSON | Requisição real, na conferência das respostas citadas nos slides | Campos do corpo validados com mensagem fixa por campo |
+| Geração negada aparecia na auditoria sem a etiqueta de resultado; tela de modelos com texto sem acento | Capturas de tela tiradas para a apresentação | `auditoria.html` e `praxis.js` corrigidos |
+
+Lista completa, com o teste que cobre cada item, em
+[`relatorio-validacao-prazos-documentos.md`](relatorio-validacao-prazos-documentos.md).
+
+#### Sugestões rejeitadas ou adiadas
+
+- **Exportar a peça em PDF/DOCX:** rejeitado. O mapa de histórias põe isso na Release 2; o pedido
+  era completar o que existe, não criar requisito.
+- **Tirar o paralelismo de dentro do `MotorDePrazos`:** adiado. É a parte mais discutível do
+  domínio, mas a Entrega 2 aponta para esse trecho e mover não muda comportamento.
+- **Trocar o retorno dos casos de uso por DTO e criar hierarquia própria de exceções:** adiado.
+  Mudança larga, sem ganho funcional; registrado em limitações.
+- **Trocar o padrão "R$ 0,00" do valor da causa por lacuna visível:** rejeitado. É comportamento
+  existente; não havia requisito pedindo a mudança.
+- **Migração para corrigir o texto dos modelos de exemplo em bases já criadas:** rejeitado. Os
+  modelos são carga inicial; não se altera banco existente por causa de texto de exemplo.
+- **Limpar a mensagem do tratador comum para JSON malformado:** adiado. O tratador atende os
+  endpoints de todos os integrantes; fica como sugestão ao grupo.
+
+#### Verificação
+
+A suíte inteira (`mvnw verify`) e um roteiro de 58 verificações por HTTP contra a aplicação no ar
+rodaram nesta máquina, com os resultados no relatório de validação. Depois do rebase sobre a `main`,
+a suíte tem 2 falhas em testes de audiências que já estavam lá; a IA apontou e não alterou. O que **não** foi executado
+(perfil PostgreSQL e `docker compose`, por falta de Docker na máquina) está dito lá. As telas da
+apresentação são capturas reais da aplicação, não montagens.
